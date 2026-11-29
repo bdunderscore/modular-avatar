@@ -25,7 +25,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 case FloatPropAction prop: ApplyFloatPropAction(prop, actionStartsActive); break;
                 case ObjectPropAction prop: ApplyObjectPropAction(prop, actionStartsActive); break;
                 case NullAction: break;
-                case DeltaTimeControlAction:
+                case VRCConstraintAction:
                     // For now, we rely on the base state being set appropriately in constraint
                     // construction.
                     break;

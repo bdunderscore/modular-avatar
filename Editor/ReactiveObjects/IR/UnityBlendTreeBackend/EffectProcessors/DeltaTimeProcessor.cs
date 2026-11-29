@@ -24,7 +24,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
 
         public EffectGroup? Accept(object targetKey, IReadOnlyList<ReactionNode> nodes)
         {
-            if (targetKey is not DeltaTimeControlAction.Target) return null;
+            if (targetKey is not VRCConstraintAction.Target) return null;
 
             var nodesList = nodes.ToList();
             return new EffectGroup(this, targetKey, nodesList, UnityBlendTreeBackend.EffectSelectionLatency);
@@ -165,7 +165,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 //   exp(-ΔT / τ) (or 1- the same)
                 //
                 // Sample the curve at several frame rates, plus the limiting cases.
-                var action = node.Effects.OfType<DeltaTimeControlAction>().LastOrDefault();
+                var action = node.Effects.OfType<VRCConstraintAction>().LastOrDefault();
                 if (action == null || action.TargetObject is not Component targetComponent)
                 {
                     lockedClip = movingClip = VirtualClip.Create("Empty");
@@ -194,7 +194,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 }
 
                 lockedClip.SetFloatCurve(
-                    TargetProp(action.AntiSelectedProp),
+                    TargetProp(action.ResetProp),
                     AnimationCurve.Constant(0, 1, 0f)
                 );
                 
@@ -223,7 +223,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                     InterpolationCurve(tau, false)
                 );
                 movingClip.SetFloatCurve(
-                    TargetProp(action.AntiSelectedProp),
+                    TargetProp(action.ResetProp),
                     InterpolationCurve(tau, true)
                 );
                 

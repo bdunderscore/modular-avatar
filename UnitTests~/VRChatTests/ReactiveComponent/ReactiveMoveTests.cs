@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using nadena.dev.modular_avatar.test.SharedInterfaces;
 using nadena.dev.modular_avatar.test.Tests;
 using nadena.dev.modular_avatar.core;
 using nadena.dev.modular_avatar.core.editor;
@@ -207,8 +208,55 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             var clip = GeneratedClips(root).Single(clip =>
                 HasCurveValue(clip, "ToMove", typeof(VRCPositionConstraint), "GlobalWeight", 0f));
             Assert.That(CurveValue(clip, "ToMove", typeof(VRCPositionConstraint), "FreezeToWorld"), Is.Zero);
+            var constraint = toMove.GetComponent<VRCPositionConstraint>();
             Assert.That(CurveValue(clip, "ToMove", typeof(VRCPositionConstraint), SourceWeightProperty(0)), Is.Zero);
-            Assert.That(CurveValue(clip, "ToMove", typeof(VRCPositionConstraint), SourceWeightProperty(1)), Is.Zero);
+            Assert.That(constraint.Sources, Has.Count.EqualTo(1));
+            Assert.That(constraint.Sources[0].SourceTransform, Is.EqualTo(target.transform));
+            Assert.That(CurveValue(clip, "ToMove", typeof(VRCPositionConstraint), "SmoothingFactor"), Is.Zero);
+        }
+
+        [Test]
+        public void LegacySmoothing_UsesSelfSourceAndDeltaTimeClock()
+        {
+            var root = CreateRoot("root");
+            var toMove = CreateChild(root, "ToMove");
+            var target = CreateChild(root, "Target");
+            var move = AddMove(root, "Rule", toMove, target, position: true, rotation: false, scale: false);
+            move.TransitionTime = 1f;
+
+            var support = ITestSupport.Instance;
+            var previousForceLegacyConstraintSmoothing = support.ForceLegacyConstraintSmoothing;
+            try
+            {
+                support.ForceLegacyConstraintSmoothing = true;
+                support.ProcessAvatar(root);
+            }
+            finally
+            {
+                support.ForceLegacyConstraintSmoothing = previousForceLegacyConstraintSmoothing;
+            }
+
+            var constraint = toMove.GetComponent<VRCPositionConstraint>();
+            Assert.That(constraint.GlobalWeight, Is.Zero);
+            Assert.That(constraint.Sources.Select(source => source.Weight), Is.All.EqualTo(0f));
+            Assert.That(constraint.Sources, Has.Count.EqualTo(2));
+            Assert.That(constraint.Sources[0].SourceTransform, Is.EqualTo(toMove.transform));
+            Assert.That(constraint.Sources[1].SourceTransform, Is.EqualTo(target.transform));
+
+            var fxController = (AnimatorController)FindFxController(root).animatorController;
+            foreach (var clockParameter in new[] { "MA/RC/ElapsedTime", "MA/RC/ElapsedTime/Delay", "MA/RC/DeltaTime" })
+                Assert.That(fxController.parameters.Any(parameter => parameter.name.Contains(clockParameter + "$")),
+                    Is.True, $"Expected the legacy clock parameter {clockParameter}");
+
+            var destinationCurve = GeneratedClips(root)
+                .Select(clip => AnimationUtility.GetEditorCurve(clip, EditorCurveBinding.FloatCurve(
+                    "ToMove", typeof(VRCPositionConstraint), SourceWeightProperty(1))))
+                .FirstOrDefault(curve => curve != null && curve.keys.Select(key => key.value).Distinct().Count() > 1);
+            Assert.That(destinationCurve, Is.Not.Null,
+                "legacy smoothing must animate the destination source weight");
+            Assert.That(GeneratedClips(root).SelectMany(AnimationUtility.GetCurveBindings)
+                .Where(binding => binding.path == "ToMove" && binding.type == typeof(VRCPositionConstraint))
+                .Select(binding => binding.propertyName), Has.None.EqualTo("SmoothingFactor"));
         }
     
         [Test]
@@ -404,24 +452,31 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             var constraint = target.GetComponent<VRCPositionConstraint>();
             animator.SetFloat("__MA/SyncInit", 1);
             animator.SetFloat("input", 1);
+            var destinationIndex = Enumerable.Range(0, constraint.Sources.Count)
+                .Single(index => constraint.Sources[index].SourceTransform == destination.transform);
+            float DestinationWeight() => constraint.Sources[destinationIndex].Weight;
+
             for (var i = 0; i < 10; i++) animator.Update(1f / 60f);
             Assert.That(constraint.GlobalWeight, Is.Zero.Within(0.001f));
-            Assert.That(constraint.Sources[1].Weight, Is.Zero.Within(0.001f));
+            Assert.That(DestinationWeight(), Is.Zero.Within(0.001f));
+            Assert.That(constraint.SmoothingFactor, Is.Zero.Within(0.001f));
 
             for (var i = 0; i < 20; i++) animator.Update(1f / 60f);
-            Assert.That(constraint.Sources[1].Weight, Is.GreaterThan(0.001f).And.LessThan(0.999f),
-                "once sync is complete, the settled input should start a smoothed move");
-    
+            Assert.That(DestinationWeight(), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(constraint.SmoothingFactor, Is.GreaterThan(0.001f));
+
             animator.SetFloat("input", 0);
             for (var i = 0; i < 30; i++) animator.Update(1f / 60f);
             Assert.That(constraint.GlobalWeight, Is.Zero.Within(0.001f));
             foreach (var source in constraint.Sources)
                 Assert.That(source.Weight, Is.Zero.Within(0.001f),
                     "clearing the input must return the constraint to its no-move baseline");
-    
+            Assert.That(constraint.SmoothingFactor, Is.Zero.Within(0.001f));
+
             animator.SetFloat("input", 1);
             for (var i = 0; i < 30; i++) animator.Update(1f / 60f);
-            Assert.That(constraint.Sources[1].Weight, Is.GreaterThan(0.001f).And.LessThan(0.999f));
+            Assert.That(DestinationWeight(), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(constraint.SmoothingFactor, Is.GreaterThan(0.001f));
         }
 
         [Test]
@@ -448,7 +503,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             var (animator, _) = GenerateReactiveController(root, graph);
             var constraint = toMove.GetComponent<VRCPositionConstraint>();
             var fxController = (AnimatorController)FindFxController(root).animatorController;
-            var expectedTarget = new DeltaTimeControlAction.Target(constraint, SourceWeightProperty(0));
+            var expectedTarget = new VRCConstraintAction.Target(constraint, "SmoothingFactor");
             var deltaLayers = fxController.layers
                 .Where(layer => layer.name == UnityBlendTreeBackend.EffectLayerPrefix + expectedTarget)
                 .ToList();
@@ -456,6 +511,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             Assert.That(graph.Parameters.ParameterDefaults.Keys.Any(name => name.Contains("DTP_BranchIndex")), Is.False);
             Assert.That(fxController.parameters.Any(parameter => parameter.name.Contains("DTP_BranchIndex")), Is.False);
 
+            Assert.That(fxController.parameters.Any(parameter =>
+                parameter.name.Contains("MA/RC/ElapsedTime") || parameter.name.Contains("MA/RC/DeltaTime")), Is.False);
             var deltaLayer = deltaLayers.Single();
             var deltaLayerIndex = System.Array.FindIndex(fxController.layers, layer => layer.name == deltaLayer.name);
             var deltaStateMachine = deltaLayer.stateMachine;
@@ -483,12 +540,14 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             Assert.That(constraint.GlobalWeight, Is.EqualTo(1f).Within(0.001f));
             Assert.That(SourceWeight(destinationA.transform), Is.EqualTo(1f).Within(0.001f));
             Assert.That(SourceWeight(destinationB.transform), Is.Zero.Within(0.001f));
+            Assert.That(constraint.SmoothingFactor, Is.Zero.Within(0.001f));
 
             animator.SetFloat("Q", 1);
             Update();
             AssertDeltaTimeState(animator, deltaLayerIndex, "S1: Sync Pending");
             Assert.That(SourceWeight(destinationA.transform), Is.EqualTo(1f).Within(0.001f));
             Assert.That(SourceWeight(destinationB.transform), Is.Zero.Within(0.001f));
+            Assert.That(constraint.SmoothingFactor, Is.Zero.Within(0.001f));
 
             animator.SetFloat("__MA/SyncInit", 1);
             for (var i = 0; i <= syncThreshold && animator.GetFloat(Counter) < syncThreshold; i++) Update();
@@ -497,6 +556,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 "the exact synchronization threshold must remain pending");
             Assert.That(SourceWeight(destinationA.transform), Is.EqualTo(1f).Within(0.001f));
             Assert.That(SourceWeight(destinationB.transform), Is.Zero.Within(0.001f));
+            Assert.That(constraint.SmoothingFactor, Is.Zero.Within(0.001f));
 
             Update();
             Assert.That(animator.GetFloat(Counter), Is.GreaterThan(syncThreshold));
@@ -506,10 +566,16 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             AssertDeltaTimeState(animator, deltaLayerIndex, "S2: Moving");
             Assert.That(constraint.GlobalWeight, Is.EqualTo(1f).Within(0.001f));
 
+            Assert.That(SourceWeight(destinationA.transform), Is.Zero.Within(0.001f));
+            Assert.That(SourceWeight(destinationB.transform), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(constraint.SmoothingFactor, Is.GreaterThan(0.001f));
             animator.SetFloat("Q", 0);
             Update();
             AssertDeltaTimeState(animator, deltaLayerIndex, "S1: Moving");
             Assert.That(constraint.GlobalWeight, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(SourceWeight(destinationA.transform), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(SourceWeight(destinationB.transform), Is.Zero.Within(0.001f));
+            Assert.That(constraint.SmoothingFactor, Is.GreaterThan(0.001f));
 
             animator.SetFloat("P", 0);
             Update();
@@ -517,6 +583,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             Assert.That(constraint.GlobalWeight, Is.Zero.Within(0.001f));
             Assert.That(SourceWeight(destinationA.transform), Is.Zero.Within(0.001f));
             Assert.That(SourceWeight(destinationB.transform), Is.Zero.Within(0.001f));
+            Assert.That(constraint.SmoothingFactor, Is.Zero.Within(0.001f));
         }
 
         private static void AssertStateLayout(AnimatorStateMachine machine)
@@ -580,7 +647,11 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             {
                 setupController?.Invoke(controller);
 
-                var backend = new VRChatBlendTreeBackend(descriptor, controller, new UnityBlendTreeBackend(context, controller));
+                var backend = new VRChatBlendTreeBackend(
+                    descriptor,
+                    controller,
+                    new UnityBlendTreeBackend(context, controller)
+                );
                 backend.PreprocessGraph(graph);
                 ILBuild.Simplify(graph);
                 backend.Build(graph);
@@ -622,7 +693,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 Assert.That(source.Weight, Is.Zero);
             }
         }
-    
+
         private static IEnumerable<AnimationClip> GeneratedClips(GameObject root)
         {
             var controller = (AnimatorController)FindFxController(root).animatorController;

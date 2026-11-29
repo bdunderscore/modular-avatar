@@ -15,6 +15,7 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 
 ### Changed
 - [#2236] Reactive Components がBlendTree実装から個別レイヤーで実装するように戻した。
+- [#2240] SDK 3.10.6 以降では、`MA Reactive Move` の遷移時間を指定した移動に VRChat 標準のコンストレイント補間を使用します。
 
 ### Removed
 

@@ -14,6 +14,7 @@ using Object = UnityEngine.Object;
 
 #if MA_VRCSDK3_AVATARS
 using System.Linq;
+using nadena.dev.modular_avatar.core.editor.rc;
 using VRC.SDK3.Avatars.Components;
 #endif
 
@@ -74,15 +75,19 @@ namespace nadena.dev.modular_avatar.test.SharedInterfacesImpl
             ErrorReportWindow.DISABLE_WINDOW = false;
         }
     
+        public bool ForceLegacyConstraintSmoothing { get; set; }
+
         public void ProcessAvatar(GameObject gameObject)
         {
             using var scope = new OverrideTemporaryDirectoryScope(null);
     #if MA_VRCSDK3_AVATARS
             var platform = WellKnownPlatforms.VRChatAvatar30;
+            VRChatBlendTreeBackend.WithLegacyConstraintSmoothing(ForceLegacyConstraintSmoothing,
+                () => AvatarProcessor.ProcessAvatar(gameObject, PlatformRegistry.PlatformProviders[platform]));
     #else
             var platform = WellKnownPlatforms.Generic;
-    #endif
             AvatarProcessor.ProcessAvatar(gameObject, PlatformRegistry.PlatformProviders[platform]);
+    #endif
         }
     
         public T LoadAsset<T>(Type relativeType, string relPath) where T : Object

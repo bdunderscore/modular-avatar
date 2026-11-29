@@ -29,11 +29,28 @@ namespace nadena.dev.modular_avatar.core.editor.rc
 
         private readonly VRCAvatarDescriptor _descriptor;
         private readonly UnityBlendTreeBackend _inner;
+        private readonly string? _nativeConstraintSmoothingProperty;
+        private static bool _forceLegacyConstraintSmoothing;
 
         internal VirtualBlendTree BaseBlendTree => _inner.BaseLayerTree;
         internal bool HasBaseTreeWork => _inner.HasBaseTreeWork;
 
         internal VirtualAnimatorController FX { get; }
+
+        // Runs a synchronous test build without changing the default for later builds.
+        internal static void WithLegacyConstraintSmoothing(bool forceLegacy, Action build)
+        {
+            var previous = _forceLegacyConstraintSmoothing;
+            _forceLegacyConstraintSmoothing = forceLegacy;
+            try
+            {
+                build();
+            }
+            finally
+            {
+                _forceLegacyConstraintSmoothing = previous;
+            }
+        }
 
         public VRCExpressionParameters.Parameter[] ExtraSyncParams
         {
@@ -64,6 +81,15 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             _descriptor = descriptor;
             FX = fxController ?? throw new ArgumentNullException(nameof(fxController));
             _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+#if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
+            if (!_forceLegacyConstraintSmoothing)
+            {
+                _nativeConstraintSmoothingProperty = nameof(VRCConstraintBase.SmoothingFactor);
+                _inner._effectProcessors.Add(new ConstraintSmoothingProcessor(this));
+            }
+#else
+            _nativeConstraintSmoothingProperty = null;
+#endif
             _inner._effectProcessors.Add(new DeltaTimeProcessor(this));
         }
 
@@ -398,7 +424,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             }
         }
 
-        private static void LowerReactiveMoves(ReactionGraph graph)
+        private void LowerReactiveMoves(ReactionGraph graph)
         {
             var entries = new List<ReactiveMoveEntry>();
 
@@ -431,13 +457,14 @@ namespace nadena.dev.modular_avatar.core.editor.rc
 
                     if (anyHasTransitionTime)
                     {
+                        var resetProperty = _nativeConstraintSmoothingProperty ?? SourceWeightProperty(0);
                         var baseline = new ReactionNode(
                             new Constant(true),
-                            new DeltaTimeControlAction(
+                            new VRCConstraintAction(
                                 constraint.Constraint,
                                 0,
                                 null,
-                                SourceWeightProperty(0)
+                                resetProperty
                             )
                             {
                                 ConstProps = baselineProps
@@ -453,11 +480,11 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                             var action = trigger.Action;
                             if (action.FixToWorld)
                             {
-                                trigger.Node.Effects.Add(new DeltaTimeControlAction(
+                                trigger.Node.Effects.Add(new VRCConstraintAction(
                                     constraint.Constraint,
                                     0,
                                     null,
-                                    SourceWeightProperty(0)
+                                    resetProperty
                                 )
                                 {
                                     ConstProps = ConstraintProperties(constraint.Constraint, 1f, 1f)
@@ -467,11 +494,11 @@ namespace nadena.dev.modular_avatar.core.editor.rc
 
                             if (action.WhereTo == null)
                             {
-                                trigger.Node.Effects.Add(new DeltaTimeControlAction(
+                                trigger.Node.Effects.Add(new VRCConstraintAction(
                                     constraint.Constraint,
                                     0,
                                     null,
-                                    SourceWeightProperty(0)
+                                    resetProperty
                                 )
                                 {
                                     ConstProps = baselineProps
@@ -480,11 +507,11 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                             }
 
                             var sourceIndex = sourceToIndex[action.WhereTo];
-                            trigger.Node.Effects.Add(new DeltaTimeControlAction(
+                            trigger.Node.Effects.Add(new VRCConstraintAction(
                                 constraint.Constraint,
                                 action.TransitionTime,
                                 SourceWeightProperty(sourceIndex),
-                                SourceWeightProperty(0)
+                                resetProperty
                             )
                             {
                                 ConstProps = ConstraintProperties(constraint.Constraint, 1f, 0f)
@@ -559,7 +586,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             return properties;
         }
 
-        private static IReadOnlyList<ReactiveMoveConstraint> CreateReactiveMoveConstraints(
+        private IReadOnlyList<ReactiveMoveConstraint> CreateReactiveMoveConstraints(
             Transform toMove,
             IReadOnlyList<ReactiveMoveEntry> moves
         )
@@ -575,11 +602,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 positionConstraint.AffectsPositionX = true;
                 positionConstraint.AffectsPositionY = true;
                 positionConstraint.AffectsPositionZ = true;
-                var positionReactiveConstraint = AddSources(
-                    positionConstraint,
-                    positionMoves,
-                    positionMoves.Any(move => !move.Action.FixToWorld && move.Action.TransitionTime > 0)
-                );
+                var positionReactiveConstraint = AddSources(positionConstraint, positionMoves);
                 ConfigureConstraint(positionConstraint);
                 constraints.Add(positionReactiveConstraint);
             }
@@ -593,11 +616,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 rotationConstraint.AffectsRotationX = true;
                 rotationConstraint.AffectsRotationY = true;
                 rotationConstraint.AffectsRotationZ = true;
-                var rotationReactiveConstraint = AddSources(
-                    rotationConstraint,
-                    rotationMoves,
-                    rotationMoves.Any(move => !move.Action.FixToWorld && move.Action.TransitionTime > 0)
-                );
+                var rotationReactiveConstraint = AddSources(rotationConstraint, rotationMoves);
                 ConfigureConstraint(rotationConstraint);
                 constraints.Add(rotationReactiveConstraint);
             }
@@ -611,11 +630,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 scaleConstraint.AffectsScaleX = true;
                 scaleConstraint.AffectsScaleY = true;
                 scaleConstraint.AffectsScaleZ = true;
-                var scaleReactiveConstraint = AddSources(
-                    scaleConstraint,
-                    scaleMoves,
-                    scaleMoves.Any(move => !move.Action.FixToWorld && move.Action.TransitionTime > 0)
-                );
+                var scaleReactiveConstraint = AddSources(scaleConstraint, scaleMoves);
                 ConfigureConstraint(scaleConstraint);
                 constraints.Add(scaleReactiveConstraint);
             }
@@ -632,15 +647,10 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             constraint.SolveInLocalSpace = false;
         }
 
-        private static ReactiveMoveConstraint AddSources(
-            VRCConstraintBase constraint,
-            IEnumerable<ReactiveMoveEntry> moves,
-            bool createSelfReference
-        )
+        private ReactiveMoveConstraint AddSources(VRCConstraintBase constraint, List<ReactiveMoveEntry> moves)
         {
-            var sources = moves.ToList();
-
-            if (createSelfReference)
+            if (_nativeConstraintSmoothingProperty == null &&
+                moves.Any(move => !move.Action.FixToWorld && move.Action.TransitionTime > 0))
             {
                 constraint.Sources.Add(new VRCConstraintSource
                 {
@@ -651,7 +661,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 });
             }
 
-            foreach (var target in sources.Select(source => source.Action.WhereTo).Where(target => target != null)
+            foreach (var target in moves.Select(source => source.Action.WhereTo).Where(target => target != null)
                          .Distinct())
             {
                 constraint.Sources.Add(new VRCConstraintSource
@@ -663,7 +673,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 });
             }
 
-            return new ReactiveMoveConstraint(constraint, sources);
+            return new ReactiveMoveConstraint(constraint, moves);
         }
 
         private static string SourceWeightProperty(int sourceIndex)

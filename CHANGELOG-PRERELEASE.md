@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 ### Changed
+- [#2240] `MA Reactive Move` now uses VRChat's native constraint smoothing for timed moves on SDK 3.10.6 and later.
 
 ### Removed
 
