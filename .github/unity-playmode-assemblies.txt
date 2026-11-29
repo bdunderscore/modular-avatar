@@ -1,0 +1,4 @@
+Tests
+nadena.dev.modular-avatar.tests
+nadena.dev.modular-avatar.tests.vrchat
+nadena.dev.modular-avatar.tests.playmode

@@ -162,6 +162,40 @@ jobs:
           # and expose only the unity license secret.
           allow-unsafe-pr-checkout: 'true'
 
+      - id: test-assemblies
+        name: Read Unity test assemblies
+        if: needs.changed-files.outputs.run-unity == 'true'
+        shell: bash
+        run: |
+          fallback='Tests;nadena.dev.modular-avatar.tests;nadena.dev.modular-avatar.tests.vrchat;nadena.dev.modular-avatar.tests.playmode'
+          for mode in editmode playmode; do
+            file=".github/unity-${mode}-assemblies.txt"
+            # Older PR checkouts may not have an assembly list yet.
+            if [[ ! -e "$file" && ! -L "$file" ]]; then
+              printf '%s=%s\n' "$mode" "$fallback" >> "$GITHUB_OUTPUT"
+              continue
+            fi
+            if [[ ! -f "$file" || -L "$file" ]]; then
+              echo "Expected a regular assembly list at $file" >&2
+              exit 1
+            fi
+
+            assemblies=()
+            while IFS= read -r assembly || [[ -n $assembly ]]; do
+              # Only pass assembly names, not extra Unity arguments, from the PR checkout.
+              if [[ ! $assembly =~ ^[A-Za-z0-9_.-]+$ || $assembly == -* ]]; then
+                echo "Invalid assembly name in $file" >&2
+                exit 1
+              fi
+              assemblies+=("$assembly")
+            done < "$file"
+            if (( ${#assemblies[@]} == 0 )); then
+              echo "No test assemblies configured in $file" >&2
+              exit 1
+            fi
+            (IFS=';'; printf '%s=%s\n' "$mode" "${assemblies[*]}") >> "$GITHUB_OUTPUT"
+          done
+
       - id: prepare-project
         name: Prepare project
         if: needs.changed-files.outputs.run-unity == 'true'
@@ -280,12 +314,12 @@ jobs:
             -testResults "test-results~/editmode-results.xml"
             -coverageResultsPath "test-results~/coverage"
             -coverageOptions "generateAdditionalMetrics;generateHtmlReport;generateBadgeReport;assemblyFilters:+nadena.dev.*"
-            -assemblyNames "Tests;nadena.dev.modular-avatar.tests;nadena.dev.modular-avatar.tests.vrchat;nadena.dev.modular-avatar.tests.playmode"
+            -assemblyNames "${{ steps.test-assemblies.outputs.editmode }}"
             -overrideTextureCompression ForceUncompressed
 
       - uses: buildalon/unity-action@0eed4b7672826a833d59e773873d0c38ed17a4f8 # v4.0.3
         name: PlayMode UnitTests
-        if: ${{ needs.changed-files.outputs.run-unity == 'true' && (always()) }}
+        if: ${{ always() && needs.changed-files.outputs.run-unity == 'true' && steps.test-assemblies.outcome == 'success' }}
         with:
           build-target: StandaloneWindows64
           editor-path: ${{ steps.unity-setup.outputs.unity-editor-path }}
@@ -302,7 +336,7 @@ jobs:
             -testResults "test-results~/playmode-results.xml"
             -coverageResultsPath "test-results~/coverage"
             -coverageOptions "generateAdditionalMetrics;generateHtmlReport;generateBadgeReport;assemblyFilters:+nadena.dev.*"
-            -assemblyNames "Tests;nadena.dev.modular-avatar.tests;nadena.dev.modular-avatar.tests.vrchat;nadena.dev.modular-avatar.tests.playmode"
+            -assemblyNames "${{ steps.test-assemblies.outputs.playmode }}"
             -overrideTextureCompression ForceUncompressed
             
       - uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
