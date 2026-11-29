@@ -18,6 +18,42 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
     public class StaticStateTests : TestBase
     {
         [Test]
+        public void StaticMaterialSetterDoesNotEmitAnEmptyReactiveBaseLayer()
+        {
+            var root = CreateRoot("root");
+            AddMinimalAvatarComponents(root);
+            var controller = TrackObject(new AnimatorController());
+            controller.AddLayer("Custom FX");
+            var stateMachine = controller.layers[0].stateMachine;
+            stateMachine.defaultState = stateMachine.AddState("Idle");
+            stateMachine.defaultState.motion = TrackObject(new AnimationClip());
+            var descriptor = root.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>();
+            var layers = descriptor.baseAnimationLayers;
+            var fxIndex = Array.FindIndex(layers, layer => layer.type ==
+                VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.AnimLayerType.FX);
+            layers[fxIndex].isDefault = false;
+            layers[fxIndex].animatorController = controller;
+            descriptor.baseAnimationLayers = layers;
+            descriptor.customizeAnimationLayers = true;
+
+            var target = TrackObject(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            target.transform.SetParent(root.transform);
+            var setter = root.AddComponent<ModularAvatarMaterialSetter>();
+            setter.Objects.Add(new MaterialSwitchObject
+            {
+                Object = new AvatarObjectReference(target),
+                MaterialIndex = 0,
+                Material = target.GetComponent<Renderer>().sharedMaterial
+            });
+
+            AvatarProcessor.ProcessAvatar(root);
+
+            var fx = (AnimatorController)FindFxController(root).animatorController;
+            Assert.That(fx.layers.Select(layer => layer.name), Does.Not.Contain(VRChatBlendTreeBackend.BaseLayerName));
+            Assert.That(fx.parameters.Select(parameter => parameter.name), Does.Not.Contain(UnityBlendTreeBackend.ALWAYS_ONE));
+        }
+
+        [Test]
         public void DisablesStaticStateForActiveComponents()
         {
             var prefab = CreatePrefab("RCDisablesActiveComponentStaticStates.prefab");

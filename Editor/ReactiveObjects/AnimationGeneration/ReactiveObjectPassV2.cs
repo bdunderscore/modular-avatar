@@ -117,7 +117,7 @@ namespace nadena.dev.modular_avatar.core.editor
                 var baseLayer = context.Extension<InjectROBaseLayer>().Layer;
                 if (baseLayer != null)
                 {
-                    if (!vrcBackend.BaseBlendTree.Children.IsEmpty)
+                    if (vrcBackend.HasBaseTreeWork)
                     {
                         var state = baseLayer.StateMachine!.AddState("Base");
                         baseLayer.StateMachine.DefaultState = state;
