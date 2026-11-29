@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using nadena.dev.modular_avatar.core;
+using nadena.dev.modular_avatar.test.SharedInterfaces;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -9,9 +10,11 @@ using VRC.SDK3.Dynamics.Constraint.Components;
 
 namespace nadena.dev.modular_avatar.test._PlayModeTests.ReactiveComponents
 {
+    [TestFixture]
     [SuppressMessage("ReSharper", "Unity.PreferAddressByIdToGraphicsParams")]
     public class ReactiveMoveTests : TestBase
     {
+    
         private const float PositionTolerance = 0.001f;
         private const float RotationTolerance = 0.01f;
         private const float ScaleTolerance = 0.001f;
@@ -210,8 +213,10 @@ namespace nadena.dev.modular_avatar.test._PlayModeTests.ReactiveComponents
             var positionConstraint = toMove.GetComponent<VRCPositionConstraint>();
             var rotationConstraint = toMove.GetComponent<VRCRotationConstraint>();
             Assert.That(positionConstraint.Sources, Has.Count.EqualTo(1));
-            Assert.That(rotationConstraint.Sources, Has.Count.EqualTo(2));
-    
+            Assert.That(rotationConstraint.Sources, Has.Count.EqualTo(1));
+            Assert.That(rotationConstraint.Sources[0].SourceTransform, Is.EqualTo(rotationTarget.transform));
+            SetParam(animator, "__MA/SyncInit", 1);
+            yield return WaitForReactionDispatch();
             SetParam(animator, "position", 1);
             SetParam(animator, "rotation", 1);
             yield return null;
@@ -231,19 +236,111 @@ namespace nadena.dev.modular_avatar.test._PlayModeTests.ReactiveComponents
             AddMove(avatar, "move", "move", toMove, target, true, false, false, transitionTime: 1f);
             ProcessAvatar(avatar);
             var animator = ActivateFX(avatar);
-            yield return null;
-            yield return null;
-    
-            AssertPoseMatches(toMove.transform, baseline);
-            SetParam(animator, "move", 1);
-            yield return WaitForReactionDispatch();
-            yield return new WaitForSeconds(1.2f);
-            AssertPositionMatches(toMove.transform, target.transform.position);
-    
-            SetParam(animator, "move", 0);
-            yield return WaitForReactionDispatch();
-            AssertPoseMatches(toMove.transform, baseline);
-            Assert.That(toMove.GetComponent<VRCPositionConstraint>().GlobalWeight, Is.Zero);
+
+            var previousCaptureDeltaTime = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f / 60f;
+            try
+            {
+                // The harness runs the FX Animator without VRChat's parameter drivers.
+                SetParam(animator, "__MA/SyncInit", 1);
+                yield return WaitForReactionDispatch();
+                AssertPoseMatches(toMove.transform, baseline);
+
+                var positionConstraint = toMove.GetComponent<VRCPositionConstraint>();
+                Assert.That(positionConstraint, Is.Not.Null);
+                SetParam(animator, "move", 1);
+                var activationFrame = 0;
+                for (; activationFrame < 30; activationFrame++)
+                {
+                    yield return null;
+                    if (positionConstraint.GlobalWeight == 1) break;
+                }
+
+                Assert.That(activationFrame, Is.LessThan(30),
+                    "Position constraint did not activate within 30 frames.");
+
+                var fullMove = target.transform.position - baseline.Position;
+                for (var frame = 1; frame <= 70; frame++)
+                {
+                    yield return null;
+                    if (frame == 10)
+                        Assert.That(NormalizedPositionDisplacement(toMove.transform, baseline.Position, fullMove),
+                            Is.EqualTo(1f - Mathf.Exp(-1f)).Within(0.08f));
+                    if (frame == 20)
+                        Assert.That(NormalizedPositionDisplacement(toMove.transform, baseline.Position, fullMove),
+                            Is.EqualTo(1f - Mathf.Exp(-2f)).Within(0.08f));
+                }
+
+                AssertPositionMatches(toMove.transform, target.transform.position);
+                Assert.That(positionConstraint.SmoothingFactor, Is.Zero);
+                target.transform.position += new Vector3(2, -1, 3);
+                yield return null;
+                yield return null;
+
+                AssertPositionMatches(toMove.transform, target.transform.position);
+                SetParam(animator, "move", 0);
+                yield return WaitForReactionDispatch();
+                AssertPoseMatches(toMove.transform, baseline);
+                Assert.That(positionConstraint.GlobalWeight, Is.Zero);
+            }
+            finally
+            {
+                Time.captureDeltaTime = previousCaptureDeltaTime;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LegacyTransitionedMove_FollowsThenReleases()
+        {
+            var avatar = CreateRoot();
+            var toMove = CreateChild(avatar, "To Move");
+            var target = CreateTarget(avatar, "Target", new Vector3(3, 2, 1), Vector3.zero);
+            var baseline = CapturePose(toMove.transform);
+            AddMove(avatar, "move", "move", toMove, target, true, false, false, transitionTime: 1f);
+
+            var testSupport = ITestSupport.Instance;
+            var previousForceLegacyConstraintSmoothing = testSupport.ForceLegacyConstraintSmoothing;
+            try
+            {
+                testSupport.ForceLegacyConstraintSmoothing = true;
+                ProcessAvatar(avatar);
+            }
+            finally
+            {
+                testSupport.ForceLegacyConstraintSmoothing = previousForceLegacyConstraintSmoothing;
+            }
+
+            var animator = ActivateFX(avatar);
+            var previousCaptureDeltaTime = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f / 60f;
+            try
+            {
+                SetParam(animator, "__MA/SyncInit", 1);
+                yield return WaitForReactionDispatch();
+
+                var positionConstraint = toMove.GetComponent<VRCPositionConstraint>();
+                Assert.That(positionConstraint, Is.Not.Null);
+                SetParam(animator, "move", 1);
+                yield return WaitForReactionDispatch();
+                AssertPositionIsBetween(toMove.transform, baseline.Position, target.transform.position);
+                Assert.That(positionConstraint.SmoothingFactor, Is.Zero);
+
+                yield return new WaitForSeconds(1f);
+                AssertPositionMatches(toMove.transform, target.transform.position);
+
+                target.transform.position += new Vector3(2, -1, 3);
+                yield return WaitForReactionDispatch();
+                AssertPositionMatches(toMove.transform, target.transform.position);
+
+                SetParam(animator, "move", 0);
+                yield return WaitForReactionDispatch();
+                AssertPoseMatches(toMove.transform, baseline);
+                Assert.That(positionConstraint.GlobalWeight, Is.Zero);
+            }
+            finally
+            {
+                Time.captureDeltaTime = previousCaptureDeltaTime;
+            }
         }
     
         [UnityTest]
@@ -550,6 +647,11 @@ namespace nadena.dev.modular_avatar.test._PlayModeTests.ReactiveComponents
             Assert.LessOrEqual(Quaternion.Angle(transform.rotation, expected), RotationTolerance);
         }
     
+        private static float NormalizedPositionDisplacement(Transform transform, Vector3 baseline, Vector3 fullMove)
+        {
+            return Vector3.Dot(transform.position - baseline, fullMove) / fullMove.sqrMagnitude;
+        }
+
         private static void AssertPositionIsBetween(Transform transform, Vector3 baseline, Vector3 target)
         {
             var distanceFromBaseline = Vector3.Distance(transform.position, baseline);

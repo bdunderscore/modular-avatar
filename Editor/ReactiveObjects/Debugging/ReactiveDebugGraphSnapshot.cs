@@ -192,11 +192,11 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 {
                     var value = Result("ReactiveMoveAction"); value["toMoveId"] = json.ObjectId(move.ToMove); value["destinationId"] = move.WhereTo == null ? JValue.CreateNull() : json.ObjectId(move.WhereTo); value["fixedToWorld"] = move.FixToWorld; value["channel"] = move.Channel.ToString(); value["transitionTime"] = json.FiniteFloat(move.TransitionTime); return value;
                 }
-                case DeltaTimeControlAction delta:
+                case VRCConstraintAction constraint:
                 {
-                    ValidateDeltaTimeControlAction(delta);
-                    var value = Result("DeltaTimeControlAction"); value["objectId"] = json.ObjectId(delta.TargetObject); value["duration"] = json.FiniteFloat(delta.TransitionDuration); value["selectedProperty"] = delta.SelectedProp == null ? JValue.CreateNull() : delta.SelectedProp; value["antiSelectedProperty"] = delta.AntiSelectedProp;
-                    value["constantProperties"] = new JObject(delta.ConstProps.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new JProperty(pair.Key, json.FiniteFloat(pair.Value)))); return value;
+                    ValidateVrcConstraintAction(constraint);
+                    var value = Result("VRCConstraintAction"); value["objectId"] = json.ObjectId(constraint.TargetObject); value["duration"] = json.FiniteFloat(constraint.TransitionDuration); value["selectedProperty"] = constraint.SelectedProp == null ? JValue.CreateNull() : constraint.SelectedProp; value["resetProperty"] = constraint.ResetProp;
+                    value["constantProperties"] = new JObject(constraint.ConstProps.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new JProperty(pair.Key, json.FiniteFloat(pair.Value)))); return value;
                 }
                 case AlreadyApplied applied:
                 {
@@ -226,7 +226,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 MaterialSlotTarget material => new JObject { ["kind"] = "MaterialSlotTarget", ["rendererId"] = json.ObjectId(material.Renderer), ["slot"] = material.MaterialIndex },
                 ReactiveMoveTarget move => new JObject { ["kind"] = "ReactiveMoveTarget", ["transformId"] = json.ObjectId(move.ToMove), ["channel"] = move.Channel.ToString() },
                 MeshSectionTarget section => SerializeMeshSectionTarget(section, json),
-                DeltaTimeControlAction.Target delta => new JObject { ["kind"] = "DeltaTimeTarget", ["objectId"] = json.ObjectId(delta.TargetObject), ["antiSelectedProperty"] = delta.AntiSelectedProp },
+                VRCConstraintAction.Target constraint => new JObject { ["kind"] = "VRCConstraintTarget", ["objectId"] = json.ObjectId(constraint.TargetObject), ["resetProperty"] = constraint.ResetProp },
                 _ => throw new NotSupportedException($"Unsupported reactive target key variant {targetKey.GetType().FullName}")
             };
         }
@@ -268,13 +268,13 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             return IsVrcConstraintType(target.GetType()) && IsConstraintProperty(property.PropertyName);
         }
 
-        private static void ValidateDeltaTimeControlAction(DeltaTimeControlAction action)
+        private static void ValidateVrcConstraintAction(VRCConstraintAction action)
         {
             if (action.TargetObject is not Component target || !IsVrcConstraintType(target.GetType()) ||
-                !IsConstraintProperty(action.AntiSelectedProp) ||
+                !IsConstraintProperty(action.ResetProp) ||
                 (action.SelectedProp != null && !IsConstraintProperty(action.SelectedProp)) ||
                 action.ConstProps.Keys.Any(property => !IsConstraintProperty(property)))
-                throw new NotSupportedException($"Unsupported reactive delta-time target {action.TargetObject?.GetType().FullName}");
+                throw new NotSupportedException($"Unsupported reactive VRC constraint target {action.TargetObject?.GetType().FullName}");
         }
 
         private static JObject SerializeObjectPropertyTarget(PropertyTarget property, Object? value, ReactiveDebugJson json)
@@ -299,7 +299,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             IsIndexedProperty(propertyName, MaterialSlotPropertyPrefix, MaterialSlotPropertySuffix);
 
         private static bool IsConstraintProperty(string propertyName) =>
-            propertyName is "IsActive" or "GlobalWeight" or "FreezeToWorld" ||
+            propertyName is "IsActive" or "GlobalWeight" or "FreezeToWorld" or "SmoothingFactor" ||
             IsIndexedProperty(propertyName, "Sources.source", ".Weight") ||
             IsIndexedProperty(propertyName, "Sources.overflowList.Array.data[", "].Weight");
 

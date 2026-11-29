@@ -7,22 +7,22 @@ using Object = UnityEngine.Object;
 
 namespace nadena.dev.modular_avatar.core.editor.rc.Actions
 {
-    internal class DeltaTimeControlAction : IAction
+    internal sealed class VRCConstraintAction : IAction
     {
         public sealed class Target
         {
             public Object TargetObject { get; }
-            public string AntiSelectedProp { get; }
+            public string ResetProp { get; }
 
-            public Target(Object targetObject, string antiSelectedProp)
+            public Target(Object targetObject, string resetProp)
             {
                 TargetObject = targetObject;
-                AntiSelectedProp = antiSelectedProp;
+                ResetProp = resetProp;
             }
 
             private bool Equals(Target other)
             {
-                return TargetObject.Equals(other.TargetObject) && AntiSelectedProp == other.AntiSelectedProp;
+                return TargetObject.Equals(other.TargetObject) && ResetProp == other.ResetProp;
             }
 
             public override bool Equals(object obj)
@@ -32,13 +32,13 @@ namespace nadena.dev.modular_avatar.core.editor.rc.Actions
 
             public override int GetHashCode()
             {
-                return HashCode.Combine(TargetObject, AntiSelectedProp);
+                return HashCode.Combine(TargetObject, ResetProp);
             }
 
             public override string ToString()
             {
                 var target = TargetObject != null ? $"{TargetObject.name} ({TargetObject.GetType().Name})" : "<missing>";
-                return $"DeltaTime({target}, {AntiSelectedProp})";
+                return $"VRCConstraint({target}, {ResetProp})";
             }
         }
 
@@ -46,18 +46,18 @@ namespace nadena.dev.modular_avatar.core.editor.rc.Actions
 
         public float TransitionDuration { get; set; }
         public string? SelectedProp { get; set; }
-        public string AntiSelectedProp { get; set; }
+        public string ResetProp { get; set; }
         public ImmutableDictionary<string, float> ConstProps { get; set; } = ImmutableDictionary<string, float>.Empty;
 
-        public object TargetKey => new Target(TargetObject, AntiSelectedProp);
+        public object TargetKey => new Target(TargetObject, ResetProp);
 
-        public DeltaTimeControlAction(Object targetObject, float transitionDuration, string? selectedProp,
-            string antiSelectedProp)
+        public VRCConstraintAction(Object targetObject, float transitionDuration, string? selectedProp,
+            string resetProp)
         {
             TargetObject = targetObject;
             TransitionDuration = transitionDuration;
             SelectedProp = selectedProp;
-            AntiSelectedProp = antiSelectedProp;
+            ResetProp = resetProp;
         }
 
         public bool ApproximatelyEqual(IAction other)
@@ -79,7 +79,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc.Actions
                     yield return new FloatPropAction(new PropertyTarget(TargetObject, SelectedProp), 1.0f);
                 }
 
-                yield return new FloatPropAction(new PropertyTarget(TargetObject, AntiSelectedProp), 0.0f);
+                yield return new FloatPropAction(new PropertyTarget(TargetObject, ResetProp), 0.0f);
                 foreach (var (k, v) in ConstProps)
                 {
                     yield return new FloatPropAction(new PropertyTarget(TargetObject, k), v);

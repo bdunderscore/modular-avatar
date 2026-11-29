@@ -27,6 +27,7 @@ namespace nadena.dev.modular_avatar.test.SharedInterfaces
         {
         }
     
+        bool ForceLegacyConstraintSmoothing { get; set; }
         public void ProcessAvatar(GameObject gameObject);
         public T? LoadAsset<T>(Type relativeType, string path) where T : UnityEngine.Object;
         public GameObject CreateTestAvatar(string name);

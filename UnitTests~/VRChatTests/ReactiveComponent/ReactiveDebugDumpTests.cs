@@ -122,7 +122,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
 
             var dump = ReadNewDump(before);
             Assert.That(dump["input"]!["platform"]!.Value<string>(), Is.EqualTo(WellKnownPlatforms.VRChatAvatar30));
-            Assert.That(dump["formatVersion"]!.Value<int>(), Is.EqualTo(2));
+            Assert.That(dump["formatVersion"]!.Value<int>(), Is.EqualTo(ReactiveDebugProbe.FormatVersion));
             Assert.That(dump["input"], Is.TypeOf<JObject>());
             Assert.That(dump.SelectTokens("input.components[*]").OfType<JObject>()
                 .Any(c => c["kind"]?.Value<string>() == nameof(ModularAvatarObjectToggle)), Is.True);
@@ -222,7 +222,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 staticContext.DeactivateAllExtensionContexts();
             }
             var dump = ReadNewDump(beforeStatic);
-            Assert.That(dump["formatVersion"]!.Value<int>(), Is.EqualTo(2));
+            Assert.That(dump["formatVersion"]!.Value<int>(), Is.EqualTo(ReactiveDebugProbe.FormatVersion));
             Assert.That(dump["stages"], Is.TypeOf<JArray>());
         }
 
@@ -663,6 +663,27 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             var beforeSource = DumpFiles();
             AvatarProcessor.ProcessAvatar(source);
             var original = ReadNewDump(beforeSource);
+            var timedEffectGroups = original["effectGroups"]!.Values<JObject>()
+                .Where(group => group["targetKey"]?.Value<string>("kind") == "VRCConstraintTarget")
+                .ToList();
+            Assert.That(timedEffectGroups, Is.Not.Empty);
+            var timedActions = original.SelectTokens("$..effects[*]").OfType<JObject>()
+                .Where(action => action.Value<string>("kind") == "VRCConstraintAction")
+                .ToList();
+            Assert.That(timedActions, Is.Not.Empty);
+            Assert.That(timedActions.Select(action => action["targetKey"]?.Value<string>("kind")),
+                Is.All.EqualTo("VRCConstraintTarget"));
+            const string expectedResetProperty = "SmoothingFactor";
+            Assert.That(timedActions.Select(action => action.Value<string>("resetProperty")),
+                Is.All.EqualTo(expectedResetProperty));
+            Assert.That(timedEffectGroups.Select(group => group["targetKey"]!.Value<string>("resetProperty")),
+                Is.All.EqualTo(expectedResetProperty));
+
+            const string expectedProcessor = "nadena.dev.modular_avatar.core.editor.rc.ConstraintSmoothingProcessor";
+            CollectionAssert.AreEquivalent(new[] { expectedProcessor },
+                timedEffectGroups.Select(group => group.Value<string>("processor")).Distinct());
+            Assert.That(CanonicalGeneratedFloatCurves(original), Does.Contain("\"propertyName\":\"SmoothingFactor\""));
+
             Object.DestroyImmediate(source);
             DestroyKnownTestAssets();
 
@@ -684,16 +705,38 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             Assert.That(CanonicalGeneratedFloatCurves(replayDump), Is.EqualTo(CanonicalGeneratedFloatCurves(original)));
         }
 
-        [TestCase("{\"formatVersion\":1}")]
-        [TestCase("{\"formatVersion\":2,\"input\":{\"objects\":[{\"id\":1,\"parentId\":1}]}}")]
-        public void Reconstruction_RejectsMalformedInputWithoutCreatingPrefab(string json)
+        [TestCase(1)]
+        [TestCase(2)]
+        public void Reconstruction_RejectsUnsupportedFormatVersionWithoutCreatingPrefab(int formatVersion)
+        {
+            ReactiveDebugDump.Enabled = true;
+            var before = DumpFiles();
+            AvatarProcessor.ProcessAvatar(CreateToggleAvatar(out _));
+            var invalid = ReadNewDump(before);
+            invalid["formatVersion"] = formatVersion;
+
+            var jsonPath = Path.Combine("Library", "reactive-debug-invalid-" + Guid.NewGuid().ToString("N") + ".json");
+            var prefabPath = "Assets/ZZZ_Temp/invalid-reactive-debug.prefab";
+            File.WriteAllText(jsonPath, invalid.ToString(Formatting.Indented));
+            _testFiles.Add(jsonPath);
+
+            var error = Assert.Catch<InvalidDataException>(() =>
+                ReactiveDebugReconstruction.Reconstruct(jsonPath, prefabPath));
+            Assert.That(error!.Message, Does.Contain("Unsupported reactive debug dump format version"));
+            Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath), Is.Null);
+        }
+
+        [Test]
+        public void Reconstruction_RejectsMalformedCurrentVersionWithoutCreatingPrefab()
         {
             var jsonPath = Path.Combine("Library", "reactive-debug-invalid-" + Guid.NewGuid().ToString("N") + ".json");
             var prefabPath = "Assets/ZZZ_Temp/invalid-reactive-debug.prefab";
-            File.WriteAllText(jsonPath, json);
+            File.WriteAllText(jsonPath, "{\"formatVersion\":3,\"input\":{\"objects\":[{\"id\":1,\"parentId\":1}]}}");
             _testFiles.Add(jsonPath);
 
-            Assert.Catch<Exception>(() => ReactiveDebugReconstruction.Reconstruct(jsonPath, prefabPath));
+            var error = Assert.Catch<InvalidDataException>(() =>
+                ReactiveDebugReconstruction.Reconstruct(jsonPath, prefabPath));
+            Assert.That(error!.Message, Does.Contain("dump is missing required field 'stages'"));
             Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath), Is.Null);
         }
 

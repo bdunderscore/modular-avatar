@@ -23,6 +23,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             public override void Dispose() { }
         }
 
+        internal const int FormatVersion = 3;
         internal static readonly ReactiveDebugProbe None = new DisabledProbe();
 
         internal static ReactiveDebugProbe Create()
@@ -42,7 +43,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             private readonly ReactiveDebugJson _json = new();
             private readonly JObject _dump = new()
             {
-                ["formatVersion"] = 2,
+                ["formatVersion"] = FormatVersion,
                 ["stages"] = new JArray(),
                 ["effectGroups"] = new JArray(),
                 ["errors"] = new JArray(),

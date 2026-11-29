@@ -1,4 +1,4 @@
-﻿#if MA_VRCSDK3_AVATARS
+﻿#if MA_VRCSDK3_AVATARS && MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
 using System.Linq;
 using nadena.dev.modular_avatar.core;
 using nadena.dev.modular_avatar.core.editor;

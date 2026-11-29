@@ -22,7 +22,6 @@ namespace nadena.dev.modular_avatar.core.editor.rc
     /// <summary>Imports the portable source section of a reactive-component diagnostic dump.</summary>
     internal static class ReactiveDebugReconstruction
     {
-        private const int FormatVersion = 2;
 
 #if MODULAR_AVATAR_DEBUG
         [MenuItem(UnityMenuItems.TopMenu_ReconstructReactiveComponentAvatar,
@@ -100,7 +99,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             RequireOnlyFields(document, "dump", "formatVersion", "input", "stages", "effectGroups", "errors");
             foreach (var required in new[] { "formatVersion", "input", "stages", "effectGroups" })
                 if (document.Property(required) == null) throw new InvalidDataException($"dump is missing required field '{required}'");
-            if (document.Value<int?>("formatVersion") != FormatVersion)
+            if (document.Value<int?>("formatVersion") != ReactiveDebugProbe.FormatVersion)
                 throw new InvalidDataException($"Unsupported reactive debug dump format version '{document["formatVersion"]}'");
             if (document.Property("errors") != null) ValidateErrors(RequiredArray(document, "errors"));
             var input = document["input"] as JObject ?? throw new InvalidDataException("Dump is missing input");
@@ -108,10 +107,9 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 "animatorParameters", "expressionParameters", "activeStateAnimations", "selectorPartitions",
                 "initialParameterStates");
             _ = RequiredString(input, "avatarName");
-            foreach (var table in new[] { "components", "assets", "animatorParameters", "expressionParameters", "activeStateAnimations", "selectorPartitions" })
+            foreach (var table in new[] { "components", "assets", "animatorParameters", "expressionParameters",
+                         "activeStateAnimations", "selectorPartitions", "initialParameterStates" })
                 _ = RequiredArray(input, table);
-            if (input.Property("initialParameterStates") != null)
-                _ = RequiredArray(input, "initialParameterStates");
             var allObjects = RequiredArray(input, "objects");
             var objects = new JArray(SourceRecords(allObjects));
             var ids = new HashSet<int>();
@@ -241,9 +239,8 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             var expressionParameters = ValidateExpressionParameters(RequiredArray(input, "expressionParameters"), contradictoryExpressionParameters);
             var contradictoryAnimatorParameters = new HashSet<string>(StringComparer.Ordinal);
             var animatorParameters = ValidateAnimatorParameters(RequiredArray(input, "animatorParameters"), contradictoryAnimatorParameters);
-            if (input.Property("initialParameterStates") != null)
-                ValidateInitialParameterStates(RequiredArray(input, "initialParameterStates"), menuParameters,
-                    expressionParameters, contradictoryExpressionParameters, animatorParameters, contradictoryAnimatorParameters);
+            ValidateInitialParameterStates(RequiredArray(input, "initialParameterStates"), menuParameters,
+                expressionParameters, contradictoryExpressionParameters, animatorParameters, contradictoryAnimatorParameters);
             ValidateGraphKinds(document, referencedIds);
             var platform = RequiredString(input, "platform");
             if (platform is not ("nadena.dev.ndmf.vrchat.avatar3" or "nadena.dev.ndmf.generic"))
@@ -260,10 +257,10 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             "array", "object", "AvatarObjectReference", "enum", "object", "component", "asset", "opaque",
             "Constant", "ParameterExpression", "InternalParameterCondition", "ObjectActiveState", "AndNode", "OrNode", "NotNode",
             "DriveActiveState", "DriveParameter", "DriveInternalParameter", "FloatPropAction", "ObjectPropAction",
-            "SetShapeKey", "SetMaterial", "HideMeshSection", "ReactiveMoveAction", "DeltaTimeControlAction",
+            "SetShapeKey", "SetMaterial", "HideMeshSection", "ReactiveMoveAction", "VRCConstraintAction",
             "AlreadyApplied", "TargetKeyOverride", "NullAction", "ObjectActiveTarget", "ParameterTarget",
             "InternalParameterTarget", "PropertyTarget", "ShapeKeyTarget", "MaterialSlotTarget", "ReactiveMoveTarget",
-            "MeshSectionTarget", "DeltaTimeTarget", "VirtualBlendTree", "VirtualClip"
+            "MeshSectionTarget", "VRCConstraintTarget", "VirtualBlendTree", "VirtualClip"
         };
 
 

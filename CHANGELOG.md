@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - [#2236] Reactive Components are now implemented using independent layers again, instead of complex blendtree structures.
+- [#2240] `MA Reactive Move` now uses VRChat's native constraint smoothing for timed moves on SDK 3.10.6 and later.
 
 ### Removed
 

@@ -3,6 +3,7 @@
   "rootNamespace": "",
   "references": [
     "nadena.dev.modular-avatar.tests.playmode",
+    "nadena.dev.modular-avatar.test.shared",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
     "nadena.dev.modular-avatar.core",
