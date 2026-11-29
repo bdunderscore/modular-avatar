@@ -10,16 +10,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
-- [#2238] Reactive Component の状態がすべて固定の場合、ミッシングパラメーターエラーが出る問題を修正
 
 ### Changed
-- [#2236] Reactive Components がBlendTree実装から個別レイヤーで実装するように戻した。
 
 ### Removed
 
 ### Security
 
 ### Deprecated
+
+## [1.19.2-beta.0] - [2026-11-29]
+
+### Fixed
+- [#2238] Reactive Component の状態がすべて固定の場合、ミッシングパラメーターエラーが出る問題を修正
+
+### Changed
+- [#2236] Reactive Components がBlendTree実装から個別レイヤーで実装するように戻した。
 
 ## [1.19.1] - [2026-11-25]
 
