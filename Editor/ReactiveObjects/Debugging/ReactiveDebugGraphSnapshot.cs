@@ -11,6 +11,7 @@ using nadena.dev.modular_avatar.core.editor.rc.Graph;
 using nadena.dev.ndmf.animator;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -45,20 +46,55 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             };
         }
 
-        internal static JObject SerializeEffectGroup(EffectGroup group, VirtualMotion? motion, ReactiveDebugJson json,
+        internal static JObject SerializeEffectGroup(EffectGroup group, VirtualLayer layer, ReactiveDebugJson json,
             ref int nextMotionId)
         {
-            JToken serializedMotion;
-            if (motion == null)
+            var stateMachine = layer.StateMachine
+                ?? throw new InvalidOperationException("Effect layer has no state machine");
+            var states = stateMachine.States.Select(child => child.State!).ToArray();
+            var stateIndices = states.Select((state, index) => (state, index))
+                .ToDictionary(pair => pair.state, pair => pair.index);
+            var snapshot = new MotionSnapshot(json, nextMotionId);
+
+            JToken StateIndex(VirtualState? state) => state != null && stateIndices.TryGetValue(state, out var index)
+                ? new JValue(index)
+                : JValue.CreateNull();
+            JArray Conditions(IEnumerable<AnimatorCondition> conditions) => new(conditions.Select(condition => new JObject
             {
-                serializedMotion = JValue.CreateNull();
-            }
-            else
+                ["parameter"] = condition.parameter,
+                ["mode"] = condition.mode.ToString(),
+                ["threshold"] = json.FiniteFloat(condition.threshold),
+            }));
+            JObject Transition(VirtualTransition transition) => new()
             {
-                var snapshot = new MotionSnapshot(json, nextMotionId);
-                serializedMotion = snapshot.Serialize(motion);
-                nextMotionId = snapshot.NextId;
-            }
+                ["destinationState"] = StateIndex(transition.DestinationState),
+                ["isExit"] = transition.IsExit,
+                ["conditions"] = Conditions(transition.Conditions),
+            };
+            JObject StateTransition(VirtualStateTransition transition) => new()
+            {
+                ["destinationState"] = StateIndex(transition.DestinationState),
+                ["isExit"] = transition.IsExit,
+                ["conditions"] = Conditions(transition.Conditions),
+                ["duration"] = json.FiniteFloat(transition.Duration),
+                ["exitTime"] = transition.ExitTime == null
+                    ? JValue.CreateNull()
+                    : json.FiniteFloat(transition.ExitTime.Value),
+            };
+
+            var serializedLayer = new JObject
+            {
+                ["defaultState"] = StateIndex(stateMachine.DefaultState),
+                ["states"] = new JArray(states.Select(state => new JObject
+                {
+                    ["name"] = state.Name,
+                    ["writeDefaultValues"] = state.WriteDefaultValues,
+                    ["motion"] = state.Motion == null ? JValue.CreateNull() : snapshot.Serialize(state.Motion),
+                    ["transitions"] = new JArray(state.Transitions.Select(StateTransition)),
+                })),
+                ["entryTransitions"] = new JArray(stateMachine.EntryTransitions.Select(Transition)),
+            };
+            nextMotionId = snapshot.NextId;
 
             return new JObject
             {
@@ -69,7 +105,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 ["depth"] = group.Depth == null ? JValue.CreateNull() : group.Depth.Value,
                 ["alignedGraphLatency"] = group.AlignedGraphLatency,
                 ["defaultNode"] = group.DefaultNode == null ? JValue.CreateNull() : group.DefaultNode.Value,
-                ["motion"] = serializedMotion,
+                ["layer"] = serializedLayer,
             };
         }
 

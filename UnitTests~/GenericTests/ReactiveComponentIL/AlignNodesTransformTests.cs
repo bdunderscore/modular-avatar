@@ -162,28 +162,18 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
         }
     
         [Test]
-        public void LatencyCalculation_MoreThanTwoNodes_LatencyTwo()
+        public void LatencyCalculation_MoreThanTwoNodes_LatencyOne()
         {
-            // Effect groups with 3+ nodes should have latency 2
             var graph = new ReactionGraph();
-            graph.AddNode(new ReactionNode(
-                new Constant(true),
-                new DriveInternalParameter("param1", true)
-            ));
-            graph.AddNode(new ReactionNode(
-                new Constant(true),
-                new DriveInternalParameter("param1", false)
-            ));
-            graph.AddNode(new ReactionNode(
-                new Constant(true),
-                new DriveInternalParameter("param1", true)
-            ));
-    
+            graph.AddNode(new ReactionNode(new Constant(true), new DriveInternalParameter("param1", true)));
+            graph.AddNode(new ReactionNode(new Constant(true), new DriveInternalParameter("param1", false)));
+            graph.AddNode(new ReactionNode(new Constant(true), new DriveInternalParameter("param1", true)));
+
             var groups = AlignNodesTransform.Apply(_blendTreeBackend, _blendTreeBackend._effectProcessors, graph);
-    
+
             Assert.AreEqual(1, groups.Count);
             Assert.AreEqual(3, groups[0].Nodes.Count);
-            Assert.AreEqual(2, groups[0].Latency);
+            Assert.AreEqual(1, groups[0].Latency);
         }
     
     
@@ -398,25 +388,10 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
         }
     
         [Test]
-        public void DifferingLatenciesRequireSelectiveDelayNodes()
+        public void DifferentBranchCountsKeepOriginalParametersAtLatencyOne()
         {
-            // Test that delay nodes are only added when the latency difference requires them
-            // Three NullAction groups with different latencies reading the same parameter A:
-            //
-            // NullAction("x"): 3 nodes (latency 2) - highest latency, can reference A directly
-            //   Node 1: Constant
-            //   Node 2: Constant
-            //   Node 3: IP(A)
-            //
-            // NullAction("y"): 2 nodes (latency 1) - needs delay A$d1 to match x's depth requirement
-            //   Node 1: Constant
-            //   Node 2: IP(A)
-            //
-            // NullAction("z"): 1 node (latency 1) - needs delay A$d1 to match x's depth requirement
-            //   Node 1: IP(A)
-            //
-            // IP(A): Constant (depth 2, latency 1)
-    
+            // All generated effect layers select in one frame, regardless of branch count.
+
             var graph = new ReactionGraph();
             
             // NullAction("x") with 3 nodes (latency 2)
@@ -464,30 +439,13 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             Assert.IsNotNull(zGroup, "Should have z group");
             Assert.IsNotNull(aGroup, "Should have A group");
             
-            // Verify latencies
-            Assert.AreEqual(2, xGroup.Latency, "x group should have latency 2 (3 nodes)");
-            Assert.AreEqual(1, yGroup.Latency, "y group should have latency 1 (2 nodes)");
-            Assert.AreEqual(1, zGroup.Latency, "z group should have latency 1 (1 node)");
-            
-            // x (latency 2) reads A directly; y and z (latency 1) need A delayed by 1
-            ValidateDelayForward(AlignNodesTransform.DelayParamName("A", 1), "A");
-            
-            // Verify x references A$d2 (the furthest delayed version)
-            var xReferences = GetParameterReferencesFromExpression(xGroup.Nodes[2].Expression);
-            Assert.That(xReferences, Does.Contain("A"), "x should reference original A");
-            
-            // Verify y and z reference A$d1
-            var yReferences = GetParameterReferencesFromExpression(yGroup.Nodes[1].Expression);
-            Assert.That(yReferences, Does.Not.Contain("A"),
-                "y should not reference original A");
-            Assert.That(yReferences, Contains.Item(AlignNodesTransform.DelayParamName("A", 1)),
-                "y should reference delayed A");
-    
-            var zReferences = GetParameterReferencesFromExpression(zGroup.Nodes[0].Expression);
-            Assert.That(zReferences, Does.Not.Contain("A"),
-                "z should not reference original A");
-            Assert.That(zReferences, Contains.Item(AlignNodesTransform.DelayParamName("A", 1)),
-                "z should reference delayed A");
+            Assert.AreEqual(1, xGroup.Latency);
+            Assert.AreEqual(1, yGroup.Latency);
+            Assert.AreEqual(1, zGroup.Latency);
+            AssertExpressionReferences(xGroup.Nodes[2].Expression, "A");
+            AssertExpressionReferences(yGroup.Nodes[1].Expression, "A");
+            AssertExpressionReferences(zGroup.Nodes[0].Expression, "A");
+            ValidateNoDelayForwards();
         }
     
         [Test]
@@ -512,78 +470,32 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
         }
     
         [Test]
-        public void AndGateGraph_InsertsDelayNodesForLatencyOneGroups()
+        public void AndGateGraph_KeepsOriginalParametersWhenAllGroupsHaveLatencyOne()
         {
-            // ParameterExpression references must be aligned across effect groups with different latencies.
-            // AND has 3 nodes (latency=2); NOT_A/A_OBJ/B_OBJ/C_OBJ have 1 node (latency=1).
-            //
-            // Expected: the latency-2 AND group reads the external parameters directly. The latency-1
-            // groups read A_OFF$d1/B_OFF$d1/C_OFF$d1, forwarded from the corresponding external parameters.
-    
             var graph = new ReactionGraph();
-    
-            // AND group: 3 nodes → latency=2
-            var andNode0 = new ReactionNode(new ParameterExpression("A_OFF"), new NullAction("AND"));
-            var andNode1 = new ReactionNode(new ParameterExpression("B_OFF"), new NullAction("AND"));
-            var andNode2 = new ReactionNode(new ParameterExpression("C_OFF"), new NullAction("AND"));
-            graph.AddNode(andNode0);
-            graph.AddNode(andNode1);
-            graph.AddNode(andNode2);
-    
-            // Latency-1 external-effect groups: 1 node each
-            var notANode = new ReactionNode(new ParameterExpression("A_OFF"), new NullAction("NOT_A"));
-            var aObjNode = new ReactionNode(new ParameterExpression("A_OFF"), new NullAction("A_OBJ"));
-            var bObjNode = new ReactionNode(new ParameterExpression("B_OFF"), new NullAction("B_OBJ"));
-            var cObjNode = new ReactionNode(new ParameterExpression("C_OFF"), new NullAction("C_OBJ"));
-            graph.AddNode(notANode);
-            graph.AddNode(aObjNode);
-            graph.AddNode(bObjNode);
-            graph.AddNode(cObjNode);
-    
-            var byEffect = AlignNodesTransform.CreateEffectGroups(_blendTreeBackend._effectProcessors, graph);
-            var aligned = AlignNodesTransform.Apply(_blendTreeBackend, byEffect);
-    
-            // Locate groups
-            var andGroup  = aligned.FirstOrDefault(g => g.TargetKey as string == "AND");
-            var notAGroup = aligned.FirstOrDefault(g => g.TargetKey as string == "NOT_A");
-            var aObjGroup = aligned.FirstOrDefault(g => g.TargetKey as string == "A_OBJ");
-            var bObjGroup = aligned.FirstOrDefault(g => g.TargetKey as string == "B_OBJ");
-            var cObjGroup = aligned.FirstOrDefault(g => g.TargetKey as string == "C_OBJ");
-    
-            Assert.IsNotNull(andGroup,  "AND group should exist");
-            Assert.IsNotNull(notAGroup, "NOT_A group should exist");
-            Assert.IsNotNull(aObjGroup, "A_OBJ group should exist");
-            Assert.IsNotNull(bObjGroup, "B_OBJ group should exist");
-            Assert.IsNotNull(cObjGroup, "C_OBJ group should exist");
-    
-            // Latencies
-            Assert.AreEqual(2, andGroup.Latency,  "AND has 3 nodes → latency 2");
-            Assert.AreEqual(1, notAGroup.Latency, "NOT_A has 1 node → latency 1");
-            Assert.AreEqual(1, aObjGroup.Latency, "A_OBJ has 1 node → latency 1");
-            Assert.AreEqual(1, bObjGroup.Latency, "B_OBJ has 1 node → latency 1");
-            Assert.AreEqual(1, cObjGroup.Latency, "C_OBJ has 1 node → latency 1");
-    
-            ValidateDelayForward(AlignNodesTransform.DelayParamName("A_OFF", 1), "A_OFF");
-            ValidateDelayForward(AlignNodesTransform.DelayParamName("B_OFF", 1), "B_OFF");
-            ValidateDelayForward(AlignNodesTransform.DelayParamName("C_OFF", 1), "C_OFF");
-    
-            // AND nodes keep original param names (latency-2 consumer, no rewrite needed)
-            Assert.AreEqual("A_OFF", ((ParameterExpression)andGroup.Nodes[0].Expression).ParameterName,
-                "AND node0 should still reference A_OFF");
-            Assert.AreEqual("B_OFF", ((ParameterExpression)andGroup.Nodes[1].Expression).ParameterName,
-                "AND node1 should still reference B_OFF");
-            Assert.AreEqual("C_OFF", ((ParameterExpression)andGroup.Nodes[2].Expression).ParameterName,
-                "AND node2 should still reference C_OFF");
-    
-            // Latency-1 nodes should be rewritten to reference delay params
-            Assert.AreEqual(AlignNodesTransform.DelayParamName("A_OFF", 1), ((ParameterExpression)notAGroup.Nodes[0].Expression).ParameterName,
-                "NOT_A should reference delayed A_OFF");
-            Assert.AreEqual(AlignNodesTransform.DelayParamName("A_OFF", 1), ((ParameterExpression)aObjGroup.Nodes[0].Expression).ParameterName,
-                "A_OBJ should reference delayed A_OFF");
-            Assert.AreEqual(AlignNodesTransform.DelayParamName("B_OFF", 1), ((ParameterExpression)bObjGroup.Nodes[0].Expression).ParameterName,
-                "B_OBJ should reference delayed B_OFF");
-            Assert.AreEqual(AlignNodesTransform.DelayParamName("C_OFF", 1), ((ParameterExpression)cObjGroup.Nodes[0].Expression).ParameterName,
-                "C_OBJ should reference delayed C_OFF");
+            graph.AddNode(new ReactionNode(new ParameterExpression("A_OFF"), new NullAction("AND")));
+            graph.AddNode(new ReactionNode(new ParameterExpression("B_OFF"), new NullAction("AND")));
+            graph.AddNode(new ReactionNode(new ParameterExpression("C_OFF"), new NullAction("AND")));
+            graph.AddNode(new ReactionNode(new ParameterExpression("A_OFF"), new NullAction("NOT_A")));
+            graph.AddNode(new ReactionNode(new ParameterExpression("A_OFF"), new NullAction("A_OBJ")));
+            graph.AddNode(new ReactionNode(new ParameterExpression("B_OFF"), new NullAction("B_OBJ")));
+            graph.AddNode(new ReactionNode(new ParameterExpression("C_OFF"), new NullAction("C_OBJ")));
+
+            var aligned = AlignNodesTransform.Apply(
+                _blendTreeBackend,
+                AlignNodesTransform.CreateEffectGroups(_blendTreeBackend._effectProcessors, graph));
+
+            foreach (var group in aligned)
+            {
+                Assert.That(group.Latency, Is.EqualTo(1));
+                foreach (var node in group.Nodes)
+                {
+                    var parameter = ((ParameterExpression)node.Expression).ParameterName;
+                    Assert.That(parameter, Is.EqualTo("A_OFF").Or.EqualTo("B_OFF").Or.EqualTo("C_OFF"));
+                }
+            }
+
+            ValidateNoDelayForwards();
         }
     
         [Test]
@@ -791,7 +703,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
                 g.TargetKey.Equals(new InternalParameterTarget("param2")));
     
             Assert.AreEqual(1, param1Group.Latency);
-            Assert.AreEqual(2, param2Group.Latency);
+            Assert.AreEqual(1, param2Group.Latency);
             foreach (var node in param1Group.Nodes)
                 AssertExpressionReferences(node.Expression, "param2");
             ValidateNoDelayForwards();
@@ -883,41 +795,6 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
     
         #endregion
     
-        #region EffectGroup Emit Tests
-    
-        [Test]
-        public void Emit_InternalParameterCondition_TrueCaseUsesOnGreaterEquals()
-        {
-            // Regression test: EmitCondition used to call new BranchNode(name, onTrue, onFalse)
-            // but the BranchNode constructor signature is (name, onLess, onGreaterEquals),
-            // so the true and false branches were swapped for InternalParameterCondition.
-            var graph = new ReactionGraph();
-            graph.AddNode(new ReactionNode(
-                new InternalParameterCondition("p"),
-                new DriveInternalParameter("effect", true)
-            ));
-    
-            var groups = AlignNodesTransform.CreateEffectGroups(_blendTreeBackend._effectProcessors, graph);
-            var eg = groups[new InternalParameterTarget("effect")];
-    
-            var rootNode = eg.Emit(_blendTreeBackend);
-    
-            var branchNode = ((ProxyNode)rootNode).Target as BranchNode;
-            Assert.IsNotNull(branchNode, "EmitCondition should produce a BranchNode for InternalParameterCondition");
-            Assert.AreEqual("p", branchNode.Parameter);
-    
-            // When p >= threshold (true), the effect MotionNode must play
-            var trueTarget = ((ProxyNode)branchNode.OnGreaterThan).Target;
-            Assert.IsInstanceOf<MotionNode>(trueTarget,
-                "OnGreaterEquals (p=true) must resolve to the effect MotionNode, not the empty node");
-    
-            // When p < threshold (false), no effect should play
-            var falseTarget = ((ProxyNode)branchNode.OnLessEquals).Target;
-            Assert.IsNotInstanceOf<MotionNode>(falseTarget,
-                "OnLessThan (p=false) must not resolve to the effect MotionNode");
-        }
-    
-        #endregion
     
         #region Edge Case Tests
     

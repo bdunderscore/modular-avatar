@@ -17,15 +17,20 @@ namespace nadena.dev.modular_avatar.core.editor.rc
     internal sealed partial class UnityBlendTreeBackend : IReactionBackend
     {
         public const string ALWAYS_ONE = "$$MA/RC/AlwaysOne";
+        internal const string EffectLayerPrefix = "MA/RC Effect: ";
+        internal const int EffectSelectionLatency = 1;
         public AnimationIndex AnimationIndex { get; private set; }
         public ObjectPathRemapper ObjectPathRemapper { get; private set; }
-        public VirtualMotion EmptyMotion { get; private set; }
         public VirtualClip AlwaysOnClip { get; }
         public VirtualBlendTree RootTree { get; }
         public VirtualBlendTree BaseLayerTree { get; }
         public VirtualClip BaseLayerClip { get; }
         
         private readonly VirtualAnimatorController _vac;
+        private readonly CloneContext _cloneContext;
+        private bool? _effectWriteDefaults;
+
+        internal VirtualAnimatorController VirtualController => _vac;
 
         private readonly ReactiveDebugProbe _debugProbe;
 
@@ -48,8 +53,6 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             }
         }
 
-        public int Latency { get; private set; }
-
         public UnityBlendTreeBackend(ndmf.BuildContext buildContext, VirtualAnimatorController vac,
             ReactiveDebugProbe? debugProbe = null)
         {
@@ -58,8 +61,8 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             var asc = buildContext.Extension<AnimatorServicesContext>();
             AnimationIndex = asc.AnimationIndex;
             ObjectPathRemapper = asc.ObjectPathRemapper;
+            _cloneContext = asc.ControllerContext.CloneContext;
             
-            EmptyMotion = VirtualClip.Create("Empty");
             _debugProbe = debugProbe ?? ReactiveDebugProbe.None;
             _vac = vac;
 
@@ -90,23 +93,25 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             BaseLayerTree = baseBlendTree;
         }
 
-        private void Bake(IMotionNode root, EffectGroup group)
-        {
-            var rootMotion = root.Bake(this);
-            _debugProbe.Offer("Effect group blend tree", group, rootMotion);
+        internal VirtualLayer CreateEffectLayer(EffectGroup group) =>
+            VirtualLayer.Create(_cloneContext, EffectLayerPrefix + group.TargetKey.ToString());
 
-            RootTree.Children = RootTree.Children.Add(new VirtualBlendTree.VirtualChildMotion
+        internal void AddEffectLayer(LayerPriority priority, VirtualLayer layer)
+        {
+            var writeDefaults = _effectWriteDefaults ??=
+                MergeAnimatorProcessor.AnalyzeLayerWriteDefaults(_vac) ?? true;
+            layer.BlendingMode = AnimatorLayerBlendingMode.Override;
+            layer.DefaultWeight = 1;
+            foreach (var state in layer.StateMachine!.AllStates())
             {
-                Motion = rootMotion,
-                DirectBlendParameter = ALWAYS_ONE
-            });
+                state.WriteDefaultValues = state.Motion is VirtualBlendTree || writeDefaults;
+            }
+
+            _vac.AddLayer(priority, layer);
         }
 
-        internal VirtualMotion BakeMotion(IMotionNode root)
-        {
-            if (root == null) throw new ArgumentNullException(nameof(root));
-            return root.Bake(this);
-        }
+        internal void RecordEffectGroup(EffectGroup group, VirtualLayer layer) =>
+            _debugProbe.Offer("Effect group layer", group, layer);
 
         public string AddUniqueParameter(string prefix, float value)
         {
@@ -122,30 +127,6 @@ namespace nadena.dev.modular_avatar.core.editor.rc
         {
             // Defer curve creation until unused internal parameters have been pruned.
             (_parameterBaseBindings ??= new()).Add((parameterName, value));
-        }
-
-        public IDisposable LatencyScope(int frames)
-        {
-            var scope = new LatencyDisposable(this);
-            Latency += frames;
-            return scope;
-        }
-
-        private class LatencyDisposable : IDisposable
-        {
-            private readonly UnityBlendTreeBackend _context;
-            private readonly int _originalLatency;
-
-            public LatencyDisposable(UnityBlendTreeBackend context)
-            {
-                _context = context;
-                _originalLatency = context.Latency;
-            }
-
-            public void Dispose()
-            {
-                _context.Latency = _originalLatency;
-            }
         }
 
         public float GetParameterInitialValue(string parameterName)
@@ -265,20 +246,13 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 aligned = MergeEffectNodesTransform.MergeNodes(this, aligned);
                 AssignInitialGroupStatesTransform.Apply(this, aligned);
                 foreach (var group in aligned)
-                {
-                    var motionNode = group.Emit(this);
-                    if (motionNode == null)
-                    {
-                        _debugProbe.Offer("Effect group blend tree", group, null);
-                        continue;
-                    }
-
-                    CoalesceBranchesTransform.Apply(ref motionNode);
-                    Bake(motionNode, group);
-                }
+                    group.Emit(this);
             }
 
-            CommitParameters(HasGeneratedOutput);
+            CommitParameters(HasApplyTreeWork ||
+                             BaseLayerTree.Children.Count > 1 ||
+                             BaseLayerClip.GetFloatCurveBindings().Any() ||
+                             BaseLayerClip.GetObjectCurveBindings().Any());
         }
 
         private IReadOnlyList<ReactionGraph> OptimizeForBackend(ReactionGraph graph)
@@ -326,10 +300,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             }
         }
 
-        internal bool HasGeneratedOutput =>
-            RootTree.Children.Count > 1 ||
-            BaseLayerClip.GetFloatCurveBindings().Any() ||
-            BaseLayerClip.GetObjectCurveBindings().Any();
+        internal bool HasApplyTreeWork => RootTree.Children.Count > 1;
 
         private void RemoveRedundantAlreadyAppliedActions(ReactionGraph graph)
         {

@@ -5,6 +5,7 @@ using System.Linq;
 using nadena.dev.modular_avatar.animation;
 using nadena.dev.modular_avatar.core;
 using nadena.dev.modular_avatar.core.editor;
+using nadena.dev.modular_avatar.core.editor.rc;
 using nadena.dev.ndmf;
 using NUnit.Framework;
 using UnityEditor.Animations;
@@ -44,11 +45,11 @@ namespace nadena.dev.modular_avatar.test.Tests.MMD
             var fx = FindFxController(prefab);
             var fxc = (AnimatorController)fx.animatorController;
     
-            // dummy, dummy, MMD, RC base, L0, L1, L2, RC apply
+            // dummy, dummy, MMD, RC base, L0, L1, L2, RC effect layers
             // L0 (the avatar's original first layer) is displaced by the RC base layer, but must not be
             // disabled in MMD mode, since MMD worlds can't disable the first layer of an unprocessed avatar (#1922).
             AssertMMDModeHandling(fxc, 5, 6);
-    
+
             Assert.AreEqual(MMDRelayPass.DummyLayerName, fxc.layers[0].name);
             Assert.AreEqual(MMDRelayPass.DummyLayerName, fxc.layers[1].name);
             Assert.AreEqual(MMDRelayPass.ControlLayerName, fxc.layers[2].name);
@@ -56,7 +57,7 @@ namespace nadena.dev.modular_avatar.test.Tests.MMD
             Assert.AreEqual("L0", fxc.layers[4].name);
             Assert.AreEqual("L1", fxc.layers[5].name);
             Assert.AreEqual("L2", fxc.layers[6].name);
-            Assert.AreEqual("MA/RC Apply", fxc.layers[7].name);
+            AssertEffectLayersFollow(fxc, 6);
         }
     
         [Test]
@@ -74,10 +75,10 @@ namespace nadena.dev.modular_avatar.test.Tests.MMD
             var fx = FindFxController(prefab);
             var fxc = (AnimatorController)fx.animatorController;
     
-            // dummy, dummy, MMD, RC base, Merge Blend Tree, L0, L1, L2, RC apply
+            // dummy, dummy, MMD, RC base, Merge Blend Tree, L0, L1, L2, RC effect layers
             // L0 is displaced by the RC base and Merge Blend Tree layers, but must not be disabled in MMD mode (#1922).
             AssertMMDModeHandling(fxc, 6, 7);
-    
+
             Assert.AreEqual(MMDRelayPass.DummyLayerName, fxc.layers[0].name);
             Assert.AreEqual(MMDRelayPass.DummyLayerName, fxc.layers[1].name);
             Assert.AreEqual(MMDRelayPass.ControlLayerName, fxc.layers[2].name);
@@ -86,7 +87,7 @@ namespace nadena.dev.modular_avatar.test.Tests.MMD
             Assert.AreEqual("L0", fxc.layers[5].name);
             Assert.AreEqual("L1", fxc.layers[6].name);
             Assert.AreEqual("L2", fxc.layers[7].name);
-            Assert.AreEqual("MA/RC Apply", fxc.layers[8].name);
+            AssertEffectLayersFollow(fxc, 7);
         }
     
         [Test]
@@ -235,6 +236,14 @@ namespace nadena.dev.modular_avatar.test.Tests.MMD
         }
         
     
+        private static void AssertEffectLayersFollow(AnimatorController fxc, int lastOriginalLayer)
+        {
+            var effectLayers = fxc.layers.Skip(lastOriginalLayer + 1).ToList();
+            Assert.IsNotEmpty(effectLayers);
+            Assert.That(effectLayers.All(layer =>
+                layer.name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix, System.StringComparison.Ordinal)));
+        }
+
         private void AssertMMDModeHandling(AnimatorController fxc, params int[] layers)
         {
             Assert.AreEqual(MMDRelayPass.ControlLayerName, fxc.layers[2].name);

@@ -375,7 +375,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             });
         }
         [Test]
-        public void DeltaTime_DeepInternalChain_SuppressesInitialTransitionOnly()
+        public void DeltaTime_DeepInternalChain_HoldsStartupPoseUntilSyncSettles()
         {
             var root = CreateRoot("DeltaTimeRoot");
             var target = CreateChild(root, "Target");
@@ -402,19 +402,161 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
 
             var (animator, _) = GenerateReactiveController(root, graph);
             var constraint = target.GetComponent<VRCPositionConstraint>();
-    
             animator.SetFloat("__MA/SyncInit", 1);
             animator.SetFloat("input", 1);
-            for (var i = 0; i < 30; i++) animator.Update(1f / 60f);
-            Assert.That(constraint.Sources[1].Weight, Is.EqualTo(1f).Within(0.001f));
+            for (var i = 0; i < 10; i++) animator.Update(1f / 60f);
+            Assert.That(constraint.GlobalWeight, Is.Zero.Within(0.001f));
+            Assert.That(constraint.Sources[1].Weight, Is.Zero.Within(0.001f));
+
+            for (var i = 0; i < 20; i++) animator.Update(1f / 60f);
+            Assert.That(constraint.Sources[1].Weight, Is.GreaterThan(0.001f).And.LessThan(0.999f),
+                "once sync is complete, the settled input should start a smoothed move");
     
             animator.SetFloat("input", 0);
             for (var i = 0; i < 30; i++) animator.Update(1f / 60f);
             Assert.That(constraint.GlobalWeight, Is.Zero.Within(0.001f));
+            foreach (var source in constraint.Sources)
+                Assert.That(source.Weight, Is.Zero.Within(0.001f),
+                    "clearing the input must return the constraint to its no-move baseline");
     
             animator.SetFloat("input", 1);
             for (var i = 0; i < 30; i++) animator.Update(1f / 60f);
             Assert.That(constraint.Sources[1].Weight, Is.GreaterThan(0.001f).And.LessThan(0.999f));
+        }
+
+        [Test]
+        public void DeltaTime_EntryExit_SelectsWinningBranchInOneEvaluation()
+        {
+            var root = CreateRoot("DeltaTimeRoot");
+            var toMove = CreateChild(root, "ToMove");
+            var destinationA = CreateChild(root, "DestinationA");
+            var destinationB = CreateChild(root, "DestinationB");
+            var graph = new ReactionGraph();
+            graph.Parameters.EnsureParameter("P", 1);
+            graph.Parameters.EnsureParameter("Q", 0);
+            graph.AddNode(new ReactionNode(
+                new ParameterExpression("P", 0.5f, ParameterExpression.ConditionMode.GreaterThan),
+                new ReactiveMoveAction(toMove.transform, destinationA.transform, false,
+                    ReactiveMoveChannels.Position, 2f)
+            ));
+            graph.AddNode(new ReactionNode(
+                new ParameterExpression("Q", 0.5f, ParameterExpression.ConditionMode.GreaterThan),
+                new ReactiveMoveAction(toMove.transform, destinationB.transform, false,
+                    ReactiveMoveChannels.Position, 2f)
+            ));
+
+            var (animator, _) = GenerateReactiveController(root, graph);
+            var constraint = toMove.GetComponent<VRCPositionConstraint>();
+            var fxController = (AnimatorController)FindFxController(root).animatorController;
+            var expectedTarget = new DeltaTimeControlAction.Target(constraint, SourceWeightProperty(0));
+            var deltaLayers = fxController.layers
+                .Where(layer => layer.name == UnityBlendTreeBackend.EffectLayerPrefix + expectedTarget)
+                .ToList();
+            Assert.That(deltaLayers, Has.Count.EqualTo(1));
+            Assert.That(graph.Parameters.ParameterDefaults.Keys.Any(name => name.Contains("DTP_BranchIndex")), Is.False);
+            Assert.That(fxController.parameters.Any(parameter => parameter.name.Contains("DTP_BranchIndex")), Is.False);
+
+            var deltaLayer = deltaLayers.Single();
+            var deltaLayerIndex = System.Array.FindIndex(fxController.layers, layer => layer.name == deltaLayer.name);
+            var deltaStateMachine = deltaLayer.stateMachine;
+            AssertStateLayout(deltaStateMachine);
+            var syncThreshold = SyncCounterThreshold(deltaStateMachine);
+            var entryParameters = deltaStateMachine.entryTransitions
+                .SelectMany(transition => transition.conditions)
+                .Select(condition => condition.parameter);
+            Assert.That(entryParameters, Does.Contain("P"));
+            Assert.That(entryParameters, Does.Contain("Q"));
+            Assert.That(entryParameters, Does.Contain("__MA/SyncInit/Counter"));
+            Assert.That(deltaStateMachine.anyStateTransitions, Is.Empty);
+
+            const float frameTime = 1f / 60f;
+            const string Counter = "__MA/SyncInit/Counter";
+            void Update() => animator.Update(frameTime);
+
+            float SourceWeight(Transform source)
+            {
+                return constraint.Sources.Single(entry => entry.SourceTransform == source).Weight;
+            }
+
+            Update();
+            AssertDeltaTimeState(animator, deltaLayerIndex, "S1: Sync Pending");
+            Assert.That(constraint.GlobalWeight, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(SourceWeight(destinationA.transform), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(SourceWeight(destinationB.transform), Is.Zero.Within(0.001f));
+
+            animator.SetFloat("Q", 1);
+            Update();
+            AssertDeltaTimeState(animator, deltaLayerIndex, "S1: Sync Pending");
+            Assert.That(SourceWeight(destinationA.transform), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(SourceWeight(destinationB.transform), Is.Zero.Within(0.001f));
+
+            animator.SetFloat("__MA/SyncInit", 1);
+            for (var i = 0; i <= syncThreshold && animator.GetFloat(Counter) < syncThreshold; i++) Update();
+            Assert.That(animator.GetFloat(Counter), Is.EqualTo(syncThreshold));
+            AssertDeltaTimeState(animator, deltaLayerIndex, "S1: Sync Pending",
+                "the exact synchronization threshold must remain pending");
+            Assert.That(SourceWeight(destinationA.transform), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(SourceWeight(destinationB.transform), Is.Zero.Within(0.001f));
+
+            Update();
+            Assert.That(animator.GetFloat(Counter), Is.GreaterThan(syncThreshold));
+            AssertDeltaTimeState(animator, deltaLayerIndex, "S1: Sync Pending");
+
+            Update();
+            AssertDeltaTimeState(animator, deltaLayerIndex, "S2: Moving");
+            Assert.That(constraint.GlobalWeight, Is.EqualTo(1f).Within(0.001f));
+
+            animator.SetFloat("Q", 0);
+            Update();
+            AssertDeltaTimeState(animator, deltaLayerIndex, "S1: Moving");
+            Assert.That(constraint.GlobalWeight, Is.EqualTo(1f).Within(0.001f));
+
+            animator.SetFloat("P", 0);
+            Update();
+            AssertDeltaTimeState(animator, deltaLayerIndex, "S0: Moving");
+            Assert.That(constraint.GlobalWeight, Is.Zero.Within(0.001f));
+            Assert.That(SourceWeight(destinationA.transform), Is.Zero.Within(0.001f));
+            Assert.That(SourceWeight(destinationB.transform), Is.Zero.Within(0.001f));
+        }
+
+        private static void AssertStateLayout(AnimatorStateMachine machine)
+        {
+            var statePositions = machine.states.Select(state => state.position)
+                .Concat(new[] { machine.entryPosition, machine.exitPosition, machine.anyStatePosition }).ToList();
+
+            for (var first = 0; first < statePositions.Count; first++)
+            for (var second = first + 1; second < statePositions.Count; second++)
+            {
+                var a = statePositions[first];
+                var b = statePositions[second];
+                Assert.That(Mathf.Abs(a.x - b.x) >= 200f || Mathf.Abs(a.y - b.y) >= 50f, Is.True,
+                    $"Animator nodes at {a} and {b} need room for their labels");
+            }
+        }
+
+        private static float SyncCounterThreshold(AnimatorStateMachine stateMachine)
+        {
+            return stateMachine.entryTransitions
+                .SelectMany(transition => transition.conditions)
+                .Where(condition => condition.parameter == "__MA/SyncInit/Counter"
+                                    && condition.mode == AnimatorConditionMode.Greater)
+                .Select(condition => condition.threshold)
+                .Distinct()
+                .Single();
+        }
+
+        private static void AssertDeltaTimeState(
+            Animator animator,
+            int layerIndex,
+            string stateName,
+            string message = null
+        )
+        {
+            Assert.That(
+                animator.GetCurrentAnimatorStateInfo(layerIndex).shortNameHash,
+                Is.EqualTo(Animator.StringToHash(stateName)),
+                message ?? $"expected DeltaTime state '{stateName}'"
+            );
         }
 
         private (Animator animator, VirtualAnimatorController controller) GenerateReactiveController(
@@ -485,10 +627,21 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
         {
             var controller = (AnimatorController)FindFxController(root).animatorController;
             return controller.layers
-                .SelectMany(layer => CollectClips(layer.stateMachine.defaultState.motion))
+                .SelectMany(layer => CollectClips(layer.stateMachine))
                 .Distinct();
         }
-    
+
+        private static IEnumerable<AnimationClip> CollectClips(AnimatorStateMachine stateMachine)
+        {
+            foreach (var state in stateMachine.states)
+            foreach (var clip in CollectClips(state.state.motion))
+                yield return clip;
+
+            foreach (var childStateMachine in stateMachine.stateMachines)
+            foreach (var clip in CollectClips(childStateMachine.stateMachine))
+                yield return clip;
+        }
+
         private static IEnumerable<AnimationClip> CollectClips(Motion motion)
         {
             if (motion is AnimationClip clip)
@@ -496,7 +649,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 yield return clip;
                 yield break;
             }
-    
+
             if (motion is BlendTree tree)
                 foreach (var child in tree.children)
                 foreach (var childClip in CollectClips(child.motion))

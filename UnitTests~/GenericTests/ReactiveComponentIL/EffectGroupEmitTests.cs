@@ -1,4 +1,6 @@
-using System.Text.RegularExpressions;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using nadena.dev.modular_avatar.test.Tests;
 using nadena.dev.modular_avatar.core.editor.rc;
 using nadena.dev.modular_avatar.core.editor.rc.Actions;
@@ -7,414 +9,240 @@ using nadena.dev.modular_avatar.core.editor.rc.Graph;
 using nadena.dev.modular_avatar.core.editor.rc.Transformations;
 using nadena.dev.ndmf.animator;
 using NUnit.Framework;
+using UnityEditor.Animations;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
 {
-    /// <summary>
-    /// Tests for EffectGroup.Emit() / EmitCondition — verifies that each IExpression type
-    /// produces the correct motion-node tree structure.
-    ///
-    /// Structure contract after Emit():
-    ///   rootNode  →  ProxyNode(_node)
-    ///                  └─ Target = EmitCondition result
-    ///                       ├─ BranchNode  (for parameter/IPC conditions)
-    ///                       ├─ ProxyNode → MotionNode  (for Constant(true))
-    ///                       └─ ProxyNode → EmptyNode   (for Constant(false))
-    ///
-    /// The Resolve() helper strips ProxyNode wrappers to reach the concrete node.
-    /// </summary>
     public class EffectGroupEmitTests : TestBase
     {
-        private UnityBlendTreeBackend _blendTreeBackend;
-    
+        private UnityBlendTreeBackend _backend;
+
         [SetUp]
         public override void Setup()
         {
             base.Setup();
-            var root = CreateRoot("root");
-            var bc = CreateContext(root);
-            var asc = bc.ActivateExtensionContextRecursive<AnimatorServicesContext>();
-            var vac = VirtualAnimatorController.Create(asc.ControllerContext.CloneContext);
-            _blendTreeBackend = new UnityBlendTreeBackend(bc, vac);
+            var context = CreateContext(CreateRoot("root"));
+            var animatorContext = context.ActivateExtensionContextRecursive<AnimatorServicesContext>();
+            _backend = new UnityBlendTreeBackend(
+                context,
+                VirtualAnimatorController.Create(animatorContext.ControllerContext.CloneContext));
         }
-    
-        // ── helpers ───────────────────────────────────────────────────────────
-    
-        private IMotionNode Resolve(IMotionNode node)
-        {
-            while (node is ProxyNode px) node = px.Target;
-            return node;
-        }
-    
-        private bool ResolvesToEffect(IMotionNode node) => Resolve(node) is MotionNode;
-        private bool ResolvesToEmpty(IMotionNode node) => Resolve(node) is EmptyNode;
-    
-        private float EffectValue(IMotionNode node)
-        {
-            var motion = Resolve(node) as MotionNode;
-            Assert.IsNotNull(motion, "Expected an emitted MotionNode");
-            var clip = motion.Motion as VirtualClip;
-            Assert.IsNotNull(clip, "Effect MotionNode must contain a VirtualClip");
-    
-            var curve = clip.GetFloatCurve("", typeof(UnityEngine.Animator), "effect");
-            Assert.IsNotNull(curve, "Effect MotionNode must animate the effect parameter");
-            return curve.Evaluate(0f);
-        }
-    
-        private EffectGroup MakeGroup(IExpression condition)
-        {
-            var graph = new ReactionGraph();
-            graph.AddNode(new ReactionNode(condition, new DriveInternalParameter("effect", true)));
-            var groups = AlignNodesTransform.CreateEffectGroups(_blendTreeBackend._effectProcessors, graph);
-            return groups[new InternalParameterTarget("effect")];
-        }
-    
-        private EffectGroup MakeGroup(params IExpression[] conditions)
-        {
-            var graph = new ReactionGraph();
-            foreach (var condition in conditions)
-            {
-                graph.AddNode(new ReactionNode(condition, new DriveInternalParameter("effect", true)));
-            }
-    
-            var groups = AlignNodesTransform.CreateEffectGroups(_blendTreeBackend._effectProcessors, graph);
-            return groups[new InternalParameterTarget("effect")];
-        }
-    
+
         private EffectGroup MakeGroup(params (IExpression condition, IAction effect)[] nodes)
         {
             var graph = new ReactionGraph();
             foreach (var (condition, effect) in nodes)
-            {
                 graph.AddNode(new ReactionNode(condition, effect));
-            }
-    
-            var groups = AlignNodesTransform.CreateEffectGroups(_blendTreeBackend._effectProcessors, graph);
-            return groups[new ParameterTarget("effect")];
+
+            var groups = AlignNodesTransform.CreateEffectGroups(_backend._effectProcessors, graph);
+            var group = groups[new ParameterTarget("effect")];
+            group.DefaultNode = 0;
+            return group;
         }
-    
-        private void AssertBranchCondition(
-            ProxyCondition proxy,
-            string parameter,
-            IMotionNode onTrue,
-            IMotionNode onFalse)
+
+        private VirtualLayer Emit(EffectGroup group)
         {
-            var branch = proxy.Node as BranchNode;
-            Assert.IsNotNull(branch, $"{parameter} condition should emit a BranchNode");
-            Assert.AreEqual(parameter, branch.Parameter);
-            Assert.AreSame(onTrue, branch.OnGreaterThan);
-            Assert.AreSame(onFalse, branch.OnLessEquals);
+            var layerCount = _backend.VirtualController.Layers.Count();
+            group.Emit(_backend);
+            Assert.AreEqual(layerCount + 1, _backend.VirtualController.Layers.Count());
+            return _backend.VirtualController.Layers.Last();
         }
-    
-        // ── Two-node priority ordering ────────────────────────────────────────
-    
-        /// <summary>
-        /// With exactly two nodes, the ≤2 code path builds a chain of ProxyConditions.
-        /// "Last component wins" requires that conditions[1] (second) is checked first so it takes
-        /// priority over conditions[0] (first) when both are active.
-        /// </summary>
-        [Test]
-        public void TwoNodes_LastNodeWins_SecondConditionCheckedFirst()
+
+        private static VirtualState State(VirtualLayer layer, string name) =>
+            layer.StateMachine.AllStates().Single(state => state.Name == name);
+
+        private static bool Matches(IEnumerable<AnimatorCondition> conditions, IReadOnlyDictionary<string, float> values)
         {
-            var group = MakeGroup(
-                (new InternalParameterCondition("first"), new DriveParameter("effect", 1f)),
-                (new InternalParameterCondition("second"), new DriveParameter("effect", 2f))
-            );
-            var root = group.Emit(_blendTreeBackend);
-    
-            var outerBranch = Resolve(root) as BranchNode;
-            Assert.IsNotNull(outerBranch, "Root should be a BranchNode");
-            Assert.AreEqual("second", outerBranch.Parameter,
-                "Last condition must be checked first so it wins when both are true");
-            Assert.AreEqual(2f, EffectValue(outerBranch.OnGreaterThan),
-                "second=true must select the second effect");
-    
-            var innerBranch = Resolve(outerBranch.OnLessEquals) as BranchNode;
-            Assert.IsNotNull(innerBranch, "second=false path should check 'first'");
-            Assert.AreEqual("first", innerBranch.Parameter);
-            Assert.AreEqual(1f, EffectValue(innerBranch.OnGreaterThan),
-                "first=true must select the first effect");
-            Assert.IsTrue(ResolvesToEmpty(innerBranch.OnLessEquals), "both false → empty");
-        }
-    
-        // ── PriorityNode groups ───────────────────────────────────────────────
-    
-        [Test]
-        public void ThreeNodes_EmitUsesPriorityNodeAndFillsEachProxyCondition()
-        {
-            var root = MakeGroup(
-                (new InternalParameterCondition("first"), new DriveParameter("effect", 1f)),
-                (new InternalParameterCondition("second"), new DriveParameter("effect", 2f)),
-                (new InternalParameterCondition("third"), new DriveParameter("effect", 3f))
-            ).Emit(_blendTreeBackend);
-    
-            var priority = root as PriorityNode;
-            Assert.IsNotNull(priority, "Three or more effects should emit through a PriorityNode");
-            Assert.AreEqual(3, priority.Conditions.Count);
-            Assert.AreEqual(3f, EffectValue(priority.Conditions[0].Item2));
-            Assert.AreEqual(2f, EffectValue(priority.Conditions[1].Item2));
-            Assert.AreEqual(1f, EffectValue(priority.Conditions[2].Item2));
-    
-            AssertBranchCondition(
-                priority.Conditions[0].Item1,
-                "third",
-                priority.Conditions[0].Item1.OnTrueProxy,
-                priority.Conditions[0].Item1.OnFalseProxy);
-            AssertBranchCondition(
-                priority.Conditions[1].Item1,
-                "second",
-                priority.Conditions[1].Item1.OnTrueProxy,
-                priority.Conditions[1].Item1.OnFalseProxy);
-            AssertBranchCondition(
-                priority.Conditions[2].Item1,
-                "first",
-                priority.Conditions[2].Item1.OnTrueProxy,
-                priority.Conditions[2].Item1.OnFalseProxy);
-        }
-    
-        /// <summary>
-        /// PriorityNode is "first wins", so for "last component wins" semantics the conditions list
-        /// must be in reverse node order: conditions[0] = last/highest-priority node.
-        /// </summary>
-        [Test]
-        public void ThreeNodes_LastNodeWins_ConditionsOrderedLastFirst()
-        {
-            var group = MakeGroup(
-                new InternalParameterCondition("first"),
-                new InternalParameterCondition("second"),
-                new InternalParameterCondition("third")
-            );
-            var root = group.Emit(_blendTreeBackend);
-    
-            var priority = root as PriorityNode;
-            Assert.IsNotNull(priority);
-            Assert.AreEqual(3, priority.Conditions.Count);
-    
-            // PriorityNode is first-wins, so the last-added (highest-priority) node must be at index 0.
-            Assert.AreEqual("third",
-                (priority.Conditions[0].Item1.Node as BranchNode)?.Parameter,
-                "conditions[0] must be 'third' so it wins over earlier nodes");
-            Assert.AreEqual("second",
-                (priority.Conditions[1].Item1.Node as BranchNode)?.Parameter);
-            Assert.AreEqual("first",
-                (priority.Conditions[2].Item1.Node as BranchNode)?.Parameter);
-        }
-    
-        [Test]
-        public void Emit_DefaultNode_MarksExactlyItsSelectedProxyInitial()
-        {
-            var group = MakeGroup(
-                new InternalParameterCondition("first"),
-                new InternalParameterCondition("second"),
-                new InternalParameterCondition("third")
-            );
-            group.DefaultNode = 1;
-    
-            var priority = group.Emit(_blendTreeBackend) as PriorityNode;
-    
-            Assert.IsNotNull(priority);
-            var initialCount = 0;
-            ProxyCondition initialProxy = null;
-            foreach (var (proxy, _) in priority.Conditions)
+            foreach (var condition in conditions)
             {
-                if (!proxy.InitialState) continue;
-    
-                initialCount++;
-                initialProxy = proxy;
+                var value = values.TryGetValue(condition.parameter, out var found) ? found : 0;
+                var matches = condition.mode switch
+                {
+                    AnimatorConditionMode.Greater => value > condition.threshold,
+                    AnimatorConditionMode.Less => value < condition.threshold,
+                    _ => throw new AssertionException($"Unexpected condition mode {condition.mode}")
+                };
+                if (!matches) return false;
             }
-    
-            Assert.AreEqual(1, initialCount, "Exactly one emitted proxy must carry the selected initial state");
-            Assert.AreEqual("second", (initialProxy.Node as BranchNode)?.Parameter,
-                "The initial-state proxy must belong to DefaultNode, not priority-list position");
+
+            return true;
         }
-    
-        // ── Constant conditions ───────────────────────────────────────────────
-    
-        [Test]
-        public void Constant_True_ResolvesToEffectMotion()
+
+        private static VirtualState EntryWinner(VirtualLayer layer, IReadOnlyDictionary<string, float> values)
         {
-            var root = MakeGroup(new Constant(true)).Emit(_blendTreeBackend);
-            Assert.IsTrue(ResolvesToEffect(root),
-                "Constant(true) should resolve to the effect MotionNode without any BranchNode");
+            var machine = layer.StateMachine;
+            return machine.EntryTransitions.FirstOrDefault(transition => Matches(transition.Conditions, values))
+                ?.DestinationState ?? machine.DefaultState;
         }
-    
-        [Test]
-        public void Constant_False_ResolvesToEmpty()
+
+        private static void AssertStateLayout(IEnumerable<Vector3> positions)
         {
-            var root = MakeGroup(new Constant(false)).Emit(_blendTreeBackend);
-            Assert.IsTrue(ResolvesToEmpty(root),
-                "Constant(false) should resolve to EmptyNode without any BranchNode");
+            var statePositions = positions.ToList();
+            for (var first = 0; first < statePositions.Count; first++)
+            for (var second = first + 1; second < statePositions.Count; second++)
+            {
+                var a = statePositions[first];
+                var b = statePositions[second];
+                Assert.That(Mathf.Abs(a.x - b.x) >= 200f || Mathf.Abs(a.y - b.y) >= 50f, Is.True,
+                    $"Animator nodes at {a} and {b} need room for their labels");
+            }
         }
-    
-        // ── InternalParameterCondition ────────────────────────────────────────
-    
+
         [Test]
-        public void InternalParameterCondition_GreaterEquals_IsEffect_LessThan_IsEmpty()
+        public void Emit_RoutesLastActiveBranchAndDistinctEqualActions()
         {
-            var root = MakeGroup(new InternalParameterCondition("cond")).Emit(_blendTreeBackend);
-            var branch = Resolve(root) as BranchNode;
-            Assert.IsNotNull(branch, "IPC should produce a BranchNode");
-            Assert.AreEqual("cond", branch.Parameter);
-            Assert.IsTrue(ResolvesToEffect(branch.OnGreaterThan),
-                "OnGreaterEquals (condition true) should be the effect");
-            Assert.IsTrue(ResolvesToEmpty(branch.OnLessEquals),
-                "OnLessThan (condition false) should be empty");
+            var group = MakeGroup(
+                (new ParameterExpression("P", 0.5f), new DriveParameter("effect", 10)),
+                (new ParameterExpression("Q", 0.5f), new DriveParameter("effect", 20)),
+                (new ParameterExpression("R", 0.5f), new DriveParameter("effect", 10))
+            );
+            _backend.Parameters = new ReactionParameters();
+            foreach (var parameter in new[] { "P", "Q", "R" })
+                _backend.Parameters.EnsureParameter(parameter, 1);
+            AssignInitialGroupStatesTransform.Apply(_backend, new List<EffectGroup> { group });
+
+            var layer = Emit(group);
+            var machine = layer.StateMachine;
+
+            Assert.That(layer.Name, Is.EqualTo(UnityBlendTreeBackend.EffectLayerPrefix + "effect"));
+            AssertStateLayout(machine.States.Select(state => state.Position)
+                .Concat(new[] { machine.EntryPosition, machine.ExitPosition, machine.AnyStatePosition }));
+            Assert.That(machine.AllStates().Count(), Is.EqualTo(4));
+            Assert.That(machine.DefaultState, Is.SameAs(State(layer, "Branch 2")));
+            Assert.That(State(layer, "Branch 0").Motion, Is.Not.SameAs(State(layer, "Branch 2").Motion));
+            Assert.That(machine.AnyStateTransitions, Is.Empty);
+            Assert.That(machine.EntryTransitions.Select(transition => transition.DestinationState.Name),
+                Is.EqualTo(new[] { "Branch 2", "Branch 1", "Branch 0", "No effect" }));
+
+            for (var mask = 0; mask < 8; mask++)
+            {
+                var values = new Dictionary<string, float>
+                {
+                    ["P"] = (mask & 1) == 0 ? 0 : 1,
+                    ["Q"] = (mask & 2) == 0 ? 0 : 1,
+                    ["R"] = (mask & 4) == 0 ? 0 : 1,
+                };
+                var winner = (mask & 4) != 0 ? "Branch 2" :
+                    (mask & 2) != 0 ? "Branch 1" :
+                    (mask & 1) != 0 ? "Branch 0" : "No effect";
+                Assert.That(EntryWinner(layer, values), Is.SameAs(State(layer, winner)), $"mask={mask}");
+
+                foreach (var state in machine.AllStates())
+                {
+                    Assert.That(state.Transitions.All(transition =>
+                        transition.IsExit && transition.Duration == 0 && transition.ExitTime == null));
+                    Assert.That(state.Transitions.Any(transition => Matches(transition.Conditions, values)),
+                        Is.EqualTo(state.Name != winner), $"{state.Name}, mask={mask}");
+                }
+            }
         }
-    
-        // ── NotNode ───────────────────────────────────────────────────────────
-    
+
         [Test]
-        public void NotNode_WrappingIPC_SwapsEffectAndEmpty()
+        public void Emit_PreservesNestedExpressionBoundaries()
         {
-            var root = MakeGroup(new NotNode(new InternalParameterCondition("cond"))).Emit(_blendTreeBackend);
-            var branch = Resolve(root) as BranchNode;
-            Assert.IsNotNull(branch, "NOT(IPC) should produce a BranchNode");
-            Assert.AreEqual("cond", branch.Parameter);
-            Assert.IsTrue(ResolvesToEmpty(branch.OnGreaterThan),
-                "cond=true → NOT is false → empty");
-            Assert.IsTrue(ResolvesToEffect(branch.OnLessEquals),
-                "cond=false → NOT is true → effect");
+            var expression = new AndNode(
+                new OrNode(
+                    new ParameterExpression("A", 0.5f),
+                    new ParameterExpression("B", 0.5f, ParameterExpression.ConditionMode.LessThan)),
+                new NotNode(new ParameterExpression("C", 0.5f)));
+            var layer = Emit(MakeGroup((expression, new DriveParameter("effect", 1))));
+
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["A"] = 0.5f, ["B"] = 0.5f, ["C"] = 0 }),
+                Is.SameAs(State(layer, "No effect")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["A"] = 0.5f.NextLargest(), ["B"] = 0.5f, ["C"] = 0 }),
+                Is.SameAs(State(layer, "Branch 0")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["A"] = 0.5f, ["B"] = 0.5f.NextSmallest(), ["C"] = 0 }),
+                Is.SameAs(State(layer, "Branch 0")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["A"] = 0.5f.NextSmallest(), ["B"] = 0.5f, ["C"] = 0 }),
+                Is.SameAs(State(layer, "No effect")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["A"] = 0.5f, ["B"] = 0.5f.NextLargest(), ["C"] = 0 }),
+                Is.SameAs(State(layer, "No effect")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["A"] = 1, ["B"] = 0, ["C"] = 0.5f.NextSmallest() }),
+                Is.SameAs(State(layer, "Branch 0")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["A"] = 1, ["B"] = 0, ["C"] = 0.5f }),
+                Is.SameAs(State(layer, "Branch 0")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["A"] = 1, ["B"] = 0, ["C"] = 0.5f.NextLargest() }),
+                Is.SameAs(State(layer, "No effect")));
         }
-    
-        [Test]
-        public void NotNode_WrappingConstantTrue_ResolvesToEmpty()
+
+        [TestCase(true, "Branch 0")]
+        [TestCase(false, "No effect")]
+        public void Emit_ConstantConditionRoutes(bool condition, string expectedState)
         {
-            var root = MakeGroup(new NotNode(new Constant(true))).Emit(_blendTreeBackend);
-            Assert.IsTrue(ResolvesToEmpty(root), "NOT(true) → empty");
+            var group = MakeGroup((new Constant(condition), new DriveParameter("effect", 1)));
+            if (!condition) group.DefaultNode = null;
+            var layer = Emit(group);
+            if (condition)
+            {
+                Assert.That(layer.StateMachine.DefaultState, Is.SameAs(State(layer, expectedState)));
+                Assert.That(layer.StateMachine.EntryTransitions, Is.Empty);
+            }
+            else
+            {
+                Assert.That(EntryWinner(layer, new Dictionary<string, float>()), Is.SameAs(State(layer, expectedState)));
+            }
         }
-    
+
         [Test]
-        public void NotNode_WrappingConstantFalse_ResolvesToEffect()
+        public void Emit_InternalParameterConditionUsesStrictComplementaryRoutes()
         {
-            var root = MakeGroup(new NotNode(new Constant(false))).Emit(_blendTreeBackend);
-            Assert.IsTrue(ResolvesToEffect(root), "NOT(false) → effect");
+            var layer = Emit(MakeGroup(
+                (new InternalParameterCondition("enabled"), new DriveParameter("effect", 1))));
+            var branch = State(layer, "Branch 0");
+            var entry = layer.StateMachine.EntryTransitions.Single(transition => transition.DestinationState == branch);
+
+            Assert.That(entry.Conditions, Has.Count.EqualTo(1));
+            Assert.That(entry.Conditions[0].parameter, Is.EqualTo("enabled"));
+            Assert.That(entry.Conditions[0].mode, Is.EqualTo(AnimatorConditionMode.Greater));
+            Assert.That(entry.Conditions[0].threshold, Is.EqualTo(0.5f));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["enabled"] = 0.5f }),
+                Is.SameAs(State(layer, "No effect")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["enabled"] = 0.5f.NextLargest() }),
+                Is.SameAs(branch));
+            Assert.That(branch.Transitions.Single().Conditions.Single().mode, Is.EqualTo(AnimatorConditionMode.Less));
+            Assert.That(branch.Transitions.Single().Conditions.Single().threshold, Is.EqualTo(0.5f.NextLargest()));
         }
-    
-        // ── OrNode ────────────────────────────────────────────────────────────
-    
+
         [Test]
-        public void OrNode_TwoIPCs_ShortCircuits_BFirstThenA()
+        public void Emit_DropsImpossibleStrictInterval()
         {
-            // OR(a, b): emitted as BranchNode("b"): b=true → effect; b=false → BranchNode("a"): a=true → effect; else → empty.
-            var root = MakeGroup(new OrNode(
-                new InternalParameterCondition("a"),
-                new InternalParameterCondition("b")
-            )).Emit(_blendTreeBackend);
-    
-            var outer = Resolve(root) as BranchNode;
-            Assert.IsNotNull(outer);
-            Assert.AreEqual("b", outer.Parameter);
-            Assert.IsTrue(ResolvesToEffect(outer.OnGreaterThan), "b=true → OR is true → effect");
-    
-            var inner = Resolve(outer.OnLessEquals) as BranchNode;
-            Assert.IsNotNull(inner, "b=false path should check 'a'");
-            Assert.AreEqual("a", inner.Parameter);
-            Assert.IsTrue(ResolvesToEffect(inner.OnGreaterThan), "b=false, a=true → OR is true → effect");
-            Assert.IsTrue(ResolvesToEmpty(inner.OnLessEquals), "both false → empty");
+            var impossible = new AndNode(
+                new ParameterExpression("A", 0.5f),
+                new ParameterExpression("A", 0.5f.NextLargest(), ParameterExpression.ConditionMode.LessThan));
+            var expression = new OrNode(impossible,
+                new ParameterExpression("B", 0.5f, ParameterExpression.ConditionMode.LessThan));
+            var layer = Emit(MakeGroup((expression, new DriveParameter("effect", 1))));
+
+            var branchEntries = layer.StateMachine.EntryTransitions
+                .Where(transition => transition.DestinationState == State(layer, "Branch 0"))
+                .ToList();
+            Assert.That(branchEntries, Has.Count.EqualTo(1));
+            Assert.That(branchEntries[0].Conditions, Has.Count.EqualTo(1));
+            Assert.That(branchEntries[0].Conditions[0].parameter, Is.EqualTo("B"));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["A"] = 1, ["B"] = 0.5f }),
+                Is.SameAs(State(layer, "No effect")));
         }
-    
+
         [Test]
-        public void OrNode_TrueOrFalse_ResolvesToEffect()
+        public void Emit_UsesUnconditionalFallbackAfterOverlappingRules()
         {
-            var root = MakeGroup(new OrNode(new Constant(true), new Constant(false))).Emit(_blendTreeBackend);
-            Assert.IsTrue(ResolvesToEffect(root));
-        }
-    
-        [Test]
-        public void OrNode_FalseOrFalse_ResolvesToEmpty()
-        {
-            var root = MakeGroup(new OrNode(new Constant(false), new Constant(false))).Emit(_blendTreeBackend);
-            Assert.IsTrue(ResolvesToEmpty(root));
-        }
-    
-        // ── AndNode ───────────────────────────────────────────────────────────
-    
-        [Test]
-        public void AndNode_TwoIPCs_ShortCircuits_BFirstThenA()
-        {
-            // AND(a, b): BranchNode("b"): b=false → empty; b=true → BranchNode("a"): a=true → effect; else → empty.
-            var root = MakeGroup(new AndNode(
-                new InternalParameterCondition("a"),
-                new InternalParameterCondition("b")
-            )).Emit(_blendTreeBackend);
-    
-            var outer = Resolve(root) as BranchNode;
-            Assert.IsNotNull(outer);
-            Assert.AreEqual("b", outer.Parameter);
-            Assert.IsTrue(ResolvesToEmpty(outer.OnLessEquals), "b=false → AND is false → empty");
-    
-            var inner = Resolve(outer.OnGreaterThan) as BranchNode;
-            Assert.IsNotNull(inner, "b=true path should check 'a'");
-            Assert.AreEqual("a", inner.Parameter);
-            Assert.IsTrue(ResolvesToEffect(inner.OnGreaterThan), "both true → effect");
-            Assert.IsTrue(ResolvesToEmpty(inner.OnLessEquals), "b=true, a=false → empty");
-        }
-    
-        [Test]
-        public void AndNode_TrueAndTrue_ResolvesToEffect()
-        {
-            var root = MakeGroup(new AndNode(new Constant(true), new Constant(true))).Emit(_blendTreeBackend);
-            Assert.IsTrue(ResolvesToEffect(root));
-        }
-    
-        [Test]
-        public void AndNode_TrueAndFalse_ResolvesToEmpty()
-        {
-            var root = MakeGroup(new AndNode(new Constant(true), new Constant(false))).Emit(_blendTreeBackend);
-            Assert.IsTrue(ResolvesToEmpty(root));
-        }
-    
-        // ── ParameterExpression ───────────────────────────────────────────────
-    
-        [Test]
-        public void ParameterExpression_GreaterThan_EffectWhenAboveThreshold()
-        {
-            var root = MakeGroup(
-                new ParameterExpression("p", 0.5f, ParameterExpression.ConditionMode.GreaterThan)
-            ).Emit(_blendTreeBackend);
-            var branch = Resolve(root) as BranchNode;
-            Assert.IsNotNull(branch);
-            Assert.AreEqual("p", branch.Parameter);
-            Assert.AreEqual(0.5f, branch.Threshold, 1e-5f);
-            Assert.IsTrue(ResolvesToEffect(branch.OnGreaterThan), "p > 0.5 → condition true → effect");
-            Assert.IsTrue(ResolvesToEmpty(branch.OnLessEquals), "p <= 0.5 → condition false → empty");
-        }
-    
-        [Test]
-        public void ParameterExpression_LessThan_EffectWhenBelowThreshold()
-        {
-            var root = MakeGroup(
-                new ParameterExpression("p", 0.3f, ParameterExpression.ConditionMode.LessThan)
-            ).Emit(_blendTreeBackend);
-            var branch = Resolve(root) as BranchNode;
-            Assert.IsNotNull(branch);
-            Assert.AreEqual("p", branch.Parameter);
-            Assert.AreEqual(0.3f.NextSmallest(), branch.Threshold);
-            Assert.IsTrue(ResolvesToEffect(branch.OnLessEquals), "p < 0.3 → condition true → effect");
-            Assert.IsTrue(ResolvesToEmpty(branch.OnGreaterThan), "p >= 0.3 → condition false → empty");
-        }
-    
-        [Test]
-        public void ParameterExpression_CustomThreshold_PreservedInBranchNode()
-        {
-            var root = MakeGroup(new ParameterExpression("p", 0.75f)).Emit(_blendTreeBackend);
-            var branch = Resolve(root) as BranchNode;
-            Assert.IsNotNull(branch);
-            Assert.AreEqual(0.75f, branch.Threshold,
-                "Custom threshold must be forwarded to BranchNode exactly");
-        }
-    
-        [Test]
-        public void DumpNodeGraph_MixedParameters_UsesStrictGreaterThanFallbackHeader()
-        {
-            var inner = new BranchNode("inner");
-            var outer = new BranchNode("outer", inner, EmptyNode.Instance) { Threshold = 1f };
-    
-            LogAssert.Expect(LogType.Log, new Regex(@"Branch\(outer > 1\)"));
-    
-            EffectGroupDumper.DumpNodeGraph(new System.Collections.Generic.List<IMotionNode> { outer });
+            var group = MakeGroup(
+                (new ParameterExpression("P", 0), new DriveParameter("effect", 1)),
+                (new ParameterExpression("P", 0.5f), new DriveParameter("effect", 2)),
+                (new AndNode(new ParameterExpression("P", 0),
+                     new ParameterExpression("P", 0.5f.NextLargest(), ParameterExpression.ConditionMode.LessThan)),
+                 new DriveParameter("effect", 3)));
+            group.DefaultNode = null;
+            var layer = Emit(group);
+
+            Assert.That(layer.StateMachine.EntryTransitions.Last().Conditions, Is.Empty);
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["P"] = 0 }),
+                Is.SameAs(State(layer, "No effect")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["P"] = 0.5f }),
+                Is.SameAs(State(layer, "Branch 2")));
+            Assert.That(EntryWinner(layer, new Dictionary<string, float> { ["P"] = 0.5f.NextLargest() }),
+                Is.SameAs(State(layer, "Branch 1")));
         }
     }
 }

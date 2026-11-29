@@ -1,5 +1,6 @@
 #if MA_VRCSDK3_AVATARS
 
+using System.Linq;
 using nadena.dev.modular_avatar.test.Tests;
 using nadena.dev.modular_avatar.core.editor;
 using nadena.dev.modular_avatar.core.editor.rc;
@@ -10,6 +11,7 @@ using nadena.dev.ndmf;
 using nadena.dev.ndmf.animator;
 using nadena.dev.ndmf.platform;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
@@ -20,6 +22,35 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
 {
     internal class VRChatBlendTreeBackendTests : TestBase
     {
+        [Test]
+        public void SimplePropertyOnly_InstallsEffectLayerWithoutApplyTree()
+        {
+            var root = CreateRoot("root");
+            AddMinimalAvatarComponents(root);
+            var target = CreateChild(root, "Target");
+            target.SetActive(false);
+            var descriptor = root.GetComponent<VRCAvatarDescriptor>();
+            var controller = Build(root, descriptor, CreateToggleGraph("P", 0, target));
+
+            var effectLayers = controller.Layers
+                .Where(layer => layer.Name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix,
+                    System.StringComparison.Ordinal))
+                .ToList();
+            Assert.AreEqual(1, effectLayers.Count);
+            Assert.AreEqual(1, controller.Layers.Count(layer => layer.Name == VRChatBlendTreeBackend.BaseLayerName));
+            Assert.IsFalse(controller.Layers.Any(layer => layer.Name == VRChatBlendTreeBackend.ApplyLayerName));
+
+            var binding = EditorCurveBinding.FloatCurve("Target", typeof(GameObject), "m_IsActive");
+            var generatedCurves = effectLayers.SelectMany(layer => layer.StateMachine.AllStates())
+                .Select(state => state.Motion)
+                .OfType<VirtualClip>()
+                .Select(clip => clip.GetFloatCurve(binding))
+                .Where(curve => curve != null)
+                .ToList();
+            Assert.AreEqual(1, generatedCurves.Count);
+            Assert.AreEqual(1f, generatedCurves[0].Evaluate(0));
+        }
+
         [Test]
         public void SentinelDefault_UsesMatchingExpressionParameterDefault()
         {

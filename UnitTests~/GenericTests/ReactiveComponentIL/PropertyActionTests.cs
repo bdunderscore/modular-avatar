@@ -1,10 +1,11 @@
 using System;
-using nadena.dev.modular_avatar.test.Tests;
+using System.Linq;
 using nadena.dev.modular_avatar.core.editor;
 using nadena.dev.modular_avatar.core.editor.rc;
 using nadena.dev.modular_avatar.core.editor.rc.Actions;
 using nadena.dev.modular_avatar.core.editor.rc.Conditions;
 using nadena.dev.modular_avatar.core.editor.rc.Graph;
+using nadena.dev.modular_avatar.test.Tests;
 using nadena.dev.ndmf.animator;
 using NUnit.Framework;
 using UnityEditor;
@@ -94,7 +95,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
         {
             var meshFilter = CreateChild(_root, "mesh-filter").AddComponent<MeshFilter>();
             var action = new ObjectPropAction(new PropertyTarget(meshFilter, "m_Mesh"));
-            var motion = _blendTreeBackend.BakeMotion(EmitSimplePropertyAction(action)) as VirtualClip;
+            var motion = EmitSimplePropertyAction(action);
             Assert.IsNotNull(motion);
             var binding = ObjectBindingFor(meshFilter);
     
@@ -121,13 +122,16 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             Assert.IsNull(keys[0].value);
         }
     
-        private IMotionNode EmitSimplePropertyAction(IAction action)
+        private VirtualClip EmitSimplePropertyAction(IAction action)
         {
             var processor = new SimplePropProcessor();
             var node = new ReactionNode(new Constant(true), action);
             var group = processor.Accept(action.TargetKey, new[] { node });
             Assert.IsNotNull(group);
-            return group!.Emit(_blendTreeBackend)!;
+            group!.DefaultNode = 0;
+            group.Emit(_blendTreeBackend);
+            return _blendTreeBackend.VirtualController.Layers.Last()
+                .StateMachine.AllStates().Single(state => state.Name == "Branch 0").Motion as VirtualClip;
         }
     
         private EditorCurveBinding ObjectBindingFor(MeshFilter meshFilter)

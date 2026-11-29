@@ -61,14 +61,13 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             Processor = processor;
         }
 
-        public IMotionNode? Emit(UnityBlendTreeBackend backend)
+        public void Emit(UnityBlendTreeBackend backend)
         {
-            return Processor.ProcessEffectGroup(backend, this);
+            Processor.ProcessEffectGroup(backend, this);
         }
 
         public readonly object TargetKey;
         public readonly List<ReactionNode> Nodes;
-        private readonly List<ProxyCondition> _proxyConditions = new();
         public readonly IEffectProcessor Processor;
 
         /// <summary>

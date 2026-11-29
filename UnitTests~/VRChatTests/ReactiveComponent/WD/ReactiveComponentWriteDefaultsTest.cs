@@ -1,9 +1,10 @@
 #if MA_VRCSDK3_AVATARS
 
+using System;
 using System.Collections;
-using System.Collections.Generic;
-using nadena.dev.modular_avatar.test.Tests;
+using System.Linq;
 using nadena.dev.modular_avatar.core.editor;
+using nadena.dev.modular_avatar.core.editor.rc;
 using NUnit.Framework;
 using UnityEditor.Animations;
 using UnityEngine;
@@ -31,17 +32,21 @@ namespace nadena.dev.modular_avatar.test.Tests
     
             AvatarProcessor.ProcessAvatar(root);
     
-            var baseLayer = findFxLayer(root, "MA/RC Base");
-            var fx = findFxLayer(root, "MA/RC Apply");
-            // Blend trees must be set with WD on, regardless of what the rest of the avatar is doing.
-            Assert.AreEqual(
-                true,
-                fx.stateMachine.defaultState.writeDefaultValues
-            );
-            Assert.AreEqual(
-                true,
-                baseLayer.stateMachine.defaultState.writeDefaultValues
-            );
+            var baseLayer = findFxLayer(root, VRChatBlendTreeBackend.BaseLayerName);
+            var fx = (AnimatorController) FindFxController(root).animatorController;
+            var applyLayer = fx.layers.FirstOrDefault(layer => layer.name == VRChatBlendTreeBackend.ApplyLayerName);
+            var effectLayers = fx.layers
+                .Where(layer => layer.name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix, StringComparison.Ordinal))
+                .ToList();
+
+            Assert.IsNotEmpty(effectLayers);
+            Assert.That(effectLayers.SelectMany(layer => layer.stateMachine.states)
+                .All(state => state.state.writeDefaultValues == (controllerPath == "rc_wd_on.controller")));
+            Assert.IsTrue(baseLayer.stateMachine.defaultState.writeDefaultValues);
+            if (applyLayer != null)
+            {
+                Assert.IsTrue(applyLayer.stateMachine.defaultState.writeDefaultValues);
+            }
         }
     }
 }

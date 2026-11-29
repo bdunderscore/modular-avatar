@@ -440,8 +440,7 @@ namespace nadena.dev.modular_avatar.test._PlayModeTests.ReactiveComponents
             return move;
         }
     
-        // DeltaTimeProcessor has five dispatch stages; allow five additional frames for the
-        // reaction branch to settle before making an observable-state assertion.
+        // Allow constraint evaluation to settle before checking the avatar pose.
         private static IEnumerator WaitForReactionDispatch()
         {
             for (var frame = 0; frame < 10; frame++)

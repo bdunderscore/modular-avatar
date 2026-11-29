@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -145,18 +145,67 @@ namespace nadena.dev.modular_avatar.core.editor.rc
         private EffectGroup BuildEffectGroup(object targetKey, IEnumerable<ReactionNode> nodes)
         {
             var nodeList = nodes.ToList();
-            return new EffectGroup(this, targetKey, nodeList, EffectProcessorHelpers.BranchLatency(nodeList.Count));
+            return new EffectGroup(this, targetKey, nodeList, UnityBlendTreeBackend.EffectSelectionLatency);
         }
 
-        public IMotionNode ProcessEffectGroup(UnityBlendTreeBackend backend, EffectGroup group)
+        public void ProcessEffectGroup(UnityBlendTreeBackend backend, EffectGroup group)
         {
-            return EffectProcessorHelpers.GenerateBranch(
-                group.Nodes.Select(node => (condition: node.Expression, node: GenerateMotion(backend, node))),
-                group.DefaultNode
-            );
+            var layer = backend.CreateEffectLayer(group);
+            var machine = layer.StateMachine ?? throw new InvalidOperationException("Effect layer has no state machine");
+            const int columnSpacing = 300;
+            const int rowSpacing = 80;
+            machine.EntryPosition = Vector3.zero;
+            machine.AnyStatePosition = Vector3.up * rowSpacing;
+            machine.ParentStateMachinePosition = Vector3.up * (2 * rowSpacing);
+            machine.ExitPosition = Vector3.right * (2 * columnSpacing);
+            var (branches, active) = EffectBranchRouting.Build(group);
+            var states = new VirtualState?[group.Nodes.Count];
+            var row = 0;
+
+            for (var index = 0; index < group.Nodes.Count; index++)
+            {
+                if (!branches[index].HasValue) continue;
+
+                var state = machine.AddState($"Branch {index}", position: BranchPosition());
+                state.Motion = GenerateMotion(backend, group.Nodes[index]);
+                states[index] = state;
+            }
+
+            VirtualState? fallbackState = null;
+            if (!active.IsTrue)
+            {
+                fallbackState = machine.AddState("No effect", position: BranchPosition());
+                fallbackState.Motion = VirtualClip.Create("No effect");
+            }
+
+            var defaultState = group.DefaultNode is { } defaultNode && defaultNode >= 0 && defaultNode < states.Length
+                ? states[defaultNode]
+                : group.DefaultNode.HasValue ? null : fallbackState;
+            if (defaultState == null) throw new InvalidOperationException("Effect group default does not identify a reachable state");
+            machine.DefaultState = defaultState;
+
+            for (var index = group.Nodes.Count - 1; index >= 0; index--)
+            {
+                if (branches[index] is { } route) AddRoute(states[index]!, route);
+            }
+
+            if (fallbackState != null)
+                AddRoute(fallbackState, new EffectBranchRouting.Route(EffectConditionDnf.True, active));
+
+            backend.AddEffectLayer(new LayerPriority(1), layer);
+            backend.RecordEffectGroup(group, layer);
+
+            Vector3 BranchPosition() => new Vector3(columnSpacing, rowSpacing * row++, 0);
+
+            void AddRoute(VirtualState state, EffectBranchRouting.Route route)
+            {
+                if (!(route.Entry.IsTrue && machine.States.Count == 1 && state == defaultState))
+                    EffectBranchRouting.AddEntryTransitions(machine, state, route.Entry);
+                EffectBranchRouting.AddExitTransitions(state, route.Exit);
+            }
         }
 
-        private IMotionNode GenerateMotion(UnityBlendTreeBackend backend, ReactionNode node)
+        private VirtualClip GenerateMotion(UnityBlendTreeBackend backend, ReactionNode node)
         {
             var clip = VirtualClip.Create("Effect");
 
@@ -194,7 +243,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 }
             }
 
-            return new MotionNode(clip);
+            return clip;
         }
 
         private static AnimationCurve ConstantCurve(float value)

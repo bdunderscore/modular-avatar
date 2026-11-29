@@ -228,7 +228,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             Assert.IsNull(nullMaterialAction.Value);
     
             var path = _blendTreeBackend.ObjectPathRemapper.GetVirtualPathForObject(renderer.gameObject);
-            var floatClip = _blendTreeBackend.BakeMotion(EmitSimplePropertyAction(shapeAction)) as VirtualClip;
+            var floatClip = EmitSimplePropertyAction(shapeAction);
             var floatCurve = floatClip!.GetFloatCurve(
                 EditorCurveBinding.FloatCurve(path, typeof(SkinnedMeshRenderer), "blendShape.smile"));
             Assert.IsNotNull(floatCurve);
@@ -237,7 +237,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
     
             var materialBinding0 = EditorCurveBinding.PPtrCurve(
                 path, typeof(SkinnedMeshRenderer), "m_Materials.Array.data[0]");
-            var nonNullClip = _blendTreeBackend.BakeMotion(EmitSimplePropertyAction(materialAction)) as VirtualClip;
+            var nonNullClip = EmitSimplePropertyAction(materialAction);
             var nonNullCurve = nonNullClip!.GetObjectCurve(materialBinding0);
             Assert.IsNotNull(nonNullCurve);
             Assert.AreSame(material, nonNullCurve.Single().value);
@@ -245,20 +245,23 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
     
             var materialBinding1 = EditorCurveBinding.PPtrCurve(
                 path, typeof(SkinnedMeshRenderer), "m_Materials.Array.data[1]");
-            var nullClip = _blendTreeBackend.BakeMotion(EmitSimplePropertyAction(nullMaterialAction)) as VirtualClip;
+            var nullClip = EmitSimplePropertyAction(nullMaterialAction);
             var nullCurve = nullClip!.GetObjectCurve(materialBinding1);
             Assert.IsNotNull(nullCurve);
             Assert.IsNull(nullCurve.Single().value);
             Assert.AreEqual(0f, nullCurve.Single().time);
         }
     
-        private IMotionNode EmitSimplePropertyAction(IAction action)
+        private VirtualClip EmitSimplePropertyAction(IAction action)
         {
             var processor = new SimplePropProcessor();
             var node = new ReactionNode(new Constant(true), action);
             var group = processor.Accept(action.TargetKey, new[] { node });
             Assert.IsNotNull(group);
-            return group!.Emit(_blendTreeBackend)!;
+            group!.DefaultNode = 0;
+            group.Emit(_blendTreeBackend);
+            return _blendTreeBackend.VirtualController.Layers.Last()
+                .StateMachine.AllStates().Single(state => state.Name == "Branch 0").Motion as VirtualClip;
         }
     
         [TestCase(false)]
@@ -299,12 +302,21 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             {
                 Assert.AreEqual(1, graph.Nodes.Count);
                 Assert.IsInstanceOf<ObjectPropAction>(graph.Nodes.Single().Effects.Single());
-                Assert.AreEqual(2, _blendTreeBackend.RootTree.Children.Count);
+                Assert.That(_blendTreeBackend.VirtualController.Layers.Count(layer =>
+                    layer.Name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix)), Is.EqualTo(1));
+                var effectLayer = _blendTreeBackend.VirtualController.Layers.Single(layer =>
+                    layer.Name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix));
+                var clip = effectLayer.StateMachine.AllStates().Single(state => state.Name == "Branch 0").Motion as VirtualClip;
+                var binding = EditorCurveBinding.PPtrCurve(
+                    _blendTreeBackend.ObjectPathRemapper.GetVirtualPathForObject(renderer.gameObject),
+                    typeof(SkinnedMeshRenderer), property.PropertyName);
+                Assert.That(clip!.GetObjectCurve(binding).Single().value, Is.SameAs(material));
             }
             else
             {
                 Assert.IsEmpty(graph.Nodes);
-                Assert.AreEqual(1, _blendTreeBackend.RootTree.Children.Count);
+                Assert.That(_blendTreeBackend.VirtualController.Layers.Count(layer =>
+                    layer.Name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix)), Is.Zero);
             }
         }
     

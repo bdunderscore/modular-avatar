@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System.Collections.Generic;
 using nadena.dev.modular_avatar.core.editor.rc.Graph;
@@ -29,15 +29,11 @@ namespace nadena.dev.modular_avatar.core.editor.rc
         );
 
         /// <summary>
-        ///     Processes an effect group, adding it to the animator.
+        ///     Processes an effect group by installing its completed animator layer.
         /// </summary>
         /// <param name="group"></param>
         /// <param name="backend"></param>
-        /// <returns>
-        ///     The root IMotionNode (if eligible for condition merging). May return null if it handles insertion into the
-        ///     animator itself
-        /// </returns>
-        public IMotionNode? ProcessEffectGroup(
+        public void ProcessEffectGroup(
             UnityBlendTreeBackend backend,
             EffectGroup group
         );
