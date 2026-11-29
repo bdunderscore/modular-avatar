@@ -31,6 +31,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
         private readonly UnityBlendTreeBackend _inner;
 
         internal VirtualBlendTree BaseBlendTree => _inner.BaseLayerTree;
+        internal bool HasBaseTreeWork => _inner.HasBaseTreeWork;
 
         internal VirtualAnimatorController FX { get; }
 

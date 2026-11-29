@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- [#2238] Fix a missing parameter error when all reactive component actions have a static state
 
 ### Changed
 - [#2236] Reactive Components are now implemented using independent layers again, instead of complex blendtree structures.

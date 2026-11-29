@@ -249,10 +249,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                     group.Emit(this);
             }
 
-            CommitParameters(HasApplyTreeWork ||
-                             BaseLayerTree.Children.Count > 1 ||
-                             BaseLayerClip.GetFloatCurveBindings().Any() ||
-                             BaseLayerClip.GetObjectCurveBindings().Any());
+            CommitParameters(HasApplyTreeWork || HasBaseTreeWork);
         }
 
         private IReadOnlyList<ReactionGraph> OptimizeForBackend(ReactionGraph graph)
@@ -301,6 +298,11 @@ namespace nadena.dev.modular_avatar.core.editor.rc
         }
 
         internal bool HasApplyTreeWork => RootTree.Children.Count > 1;
+
+        internal bool HasBaseTreeWork =>
+            BaseLayerTree.Children.Count > 1 ||
+            BaseLayerClip.GetFloatCurveBindings().Any() ||
+            BaseLayerClip.GetObjectCurveBindings().Any();
 
         private void RemoveRedundantAlreadyAppliedActions(ReactionGraph graph)
         {
