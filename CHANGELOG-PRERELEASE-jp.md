@@ -12,13 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 ### Changed
-- [#2240] SDK 3.10.6 以降では、`MA Reactive Move` の遷移時間を指定した移動に VRChat 標準のコンストレイント補間を使用します。
 
 ### Removed
 
 ### Security
 
 ### Deprecated
+
+## [1.19.2] - [2026-11-29]
+
+### Changed
+- [#2240] SDK 3.10.6 以降では、`MA Reactive Move` の遷移時間を指定した移動に VRChat 標準のコンストレイント補間を使用します。
 
 ## [1.19.2-beta.0] - [2026-11-29]
 
