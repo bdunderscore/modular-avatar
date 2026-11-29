@@ -268,6 +268,7 @@
   "menuitem.prop.source_override.tooltip": "指定した場合、指定したオブジェクトの子をメニューの内容として指定します。指定されてない場合はこのオブジェクト直下の子を使用します。",
   "menuitem.prop.is_default": "初期設定にする",
   "menuitem.prop.is_default.tooltip": "有効になっていると、アバター初期化の際にこのメニューアイテムを選択した状態にします。",
+  "menuitem.default_override_warning": "このメニューアイテムが、パラメーター「{0}」の初期値を {1} から {2} に変更します。\n回避するには、「初期設定にする」項目をパラメーターの初期値に合わせるか、「パラメーター価」を手動でゼロにしてください。",
   "menuitem.prop.is_saved": "保存する",
   "menuitem.prop.is_saved.tooltip": "有効になっていると、アバター変更やワールド移動をしてもこの設定が保持されます。",
   "menuitem.prop.is_synced": "同期する",
