@@ -34,6 +34,12 @@ namespace nadena.dev.modular_avatar.core.editor.rc.Actions
             {
                 return HashCode.Combine(TargetObject, AntiSelectedProp);
             }
+
+            public override string ToString()
+            {
+                var target = TargetObject != null ? $"{TargetObject.name} ({TargetObject.GetType().Name})" : "<missing>";
+                return $"DeltaTime({target}, {AntiSelectedProp})";
+            }
         }
 
         public Object TargetObject { get; set; }

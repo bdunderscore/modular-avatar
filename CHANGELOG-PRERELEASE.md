@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 ### Changed
+- [#2236] Reactive Components are now implemented using independent layers again, instead of complex blendtree structures.
 
 ### Removed
 

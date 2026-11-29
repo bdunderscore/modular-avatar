@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,8 +27,10 @@ namespace nadena.dev.modular_avatar.test.Tests
     
             var binding = EditorCurveBinding.FloatCurve("mesh", typeof(SkinnedMeshRenderer), "blendShape.bottom");
             float? foundValue = null;
-            foreach (var layer in fx.layers.Where(l => l.name == VRChatBlendTreeBackend.ApplyLayerName))
-            foreach (var clip in CollectClips(layer.stateMachine.defaultState.motion))
+            foreach (var layer in fx.layers.Where(layer =>
+                         layer.name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix, StringComparison.Ordinal)))
+            foreach (var state in layer.stateMachine.states)
+            foreach (var clip in CollectClips(state.state.motion))
             {
                 var curve = AnimationUtility.GetEditorCurve(clip, binding);
                 if (curve != null)
@@ -56,8 +59,10 @@ namespace nadena.dev.modular_avatar.test.Tests
     
             var binding = EditorCurveBinding.FloatCurve("mesh", typeof(SkinnedMeshRenderer), "blendShape.bottom");
             float? foundValue = null;
-            foreach (var layer in fx.layers.Where(l => l.name == VRChatBlendTreeBackend.ApplyLayerName))
-            foreach (var clip in CollectClips(layer.stateMachine.defaultState.motion))
+            foreach (var layer in fx.layers.Where(layer =>
+                         layer.name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix, StringComparison.Ordinal)))
+            foreach (var state in layer.stateMachine.states)
+            foreach (var clip in CollectClips(state.state.motion))
             {
                 var curve = AnimationUtility.GetEditorCurve(clip, binding);
                 if (curve != null) foundValue = curve.keys[0].value;

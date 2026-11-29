@@ -679,7 +679,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             PreprocessMeshSections(graph);
             LowerReactiveMoves(graph);
             _inner.Build(graph);
-            if (!_inner.HasGeneratedOutput) return;
+            if (!_inner.HasApplyTreeWork && _syncInitParam == null) return;
             
             var applyState = InstallLayer(ApplyLayerName, 1, "Apply", _inner.RootTree);
 
@@ -711,6 +711,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             var state = stateMachine.AddState(stateName);
             stateMachine.DefaultState = state;
             state.Motion = motion;
+            state.WriteDefaultValues = true;
 
             return state;
         }
@@ -755,41 +756,17 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 });
         }
 
-        private string? _deltaTimeParam, _elapsedTimeParam;
+        private string? _deltaTimeParam;
 
-        internal string DeltaTimeParam
-        {
-            get
-            {
-                if (_deltaTimeParam == null)
-                {
-                    BuildDeltaTimeLayers(out _elapsedTimeParam, out _deltaTimeParam);
-                }
-
-                return _deltaTimeParam;
-            }
-        }
-
-        internal string ElapsedTimeParam
-        {
-            get
-            {
-                if (_elapsedTimeParam == null)
-                {
-                    BuildDeltaTimeLayers(out _elapsedTimeParam, out _deltaTimeParam);
-                }
-
-                return _elapsedTimeParam;
-            }
-        }
+        internal string DeltaTimeParam => _deltaTimeParam ??= BuildDeltaTimeLayers();
 
         public ObjectPathRemapper ObjectPathRemapper => _inner.ObjectPathRemapper;
 
-        private void BuildDeltaTimeLayers(out string elapsedTimeParam, out string deltaTimeParam)
+        private string BuildDeltaTimeLayers()
         {
-            elapsedTimeParam = _inner.AddUniqueParameter("MA/RC/ElapsedTime", 0);
+            var elapsedTimeParam = _inner.AddUniqueParameter("MA/RC/ElapsedTime", 0);
             var delayElapsedTime = _inner.AddUniqueParameter("MA/RC/ElapsedTime/Delay", 0);
-            deltaTimeParam = _inner.AddUniqueParameter("MA/RC/DeltaTime", 0);
+            var deltaTimeParam = _inner.AddUniqueParameter("MA/RC/DeltaTime", 0);
 
             var elapsedTimeClip = VirtualClip.Create("Elapsed time");
             elapsedTimeClip.SetFloatCurve(
@@ -845,6 +822,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 DirectBlendParameter = UnityBlendTreeBackend.ALWAYS_ONE,
                 Motion = bt
             });
+            return deltaTimeParam;
         }
     }
 }

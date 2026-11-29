@@ -492,7 +492,10 @@ namespace nadena.dev.modular_avatar.test.Tests
             baseState.Motion = backend.BaseBlendTree;
             injectRO.Layer.StateMachine.DefaultState = baseState;
     
-            var clips = unityBackend.RootTree.AllReachableNodes().OfType<VirtualClip>().ToList();
+            var clips = controller.Layers
+                .Where(layer => layer.Name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix, System.StringComparison.Ordinal))
+                .SelectMany(layer => layer.StateMachine.AllStates())
+                .Select(state => state.Motion).OfType<VirtualClip>().ToList();
             var rendererPath = unityBackend.ObjectPathRemapper.GetVirtualPathForObject(meshRenderer.gameObject);
             var offscreenBinding = EditorCurveBinding.FloatCurve(
                 rendererPath, typeof(SkinnedMeshRenderer), "m_UpdateWhenOffscreen");
@@ -694,7 +697,8 @@ namespace nadena.dev.modular_avatar.test.Tests
     
             Assert.IsFalse(controller.Layers.Any(layer =>
                 layer.Name == VRChatBlendTreeBackend.BaseLayerName ||
-                layer.Name == VRChatBlendTreeBackend.ApplyLayerName));
+                layer.Name == VRChatBlendTreeBackend.ApplyLayerName ||
+                layer.Name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix, System.StringComparison.Ordinal)));
         }
     
         private static void StepAnimator(Animator animator)

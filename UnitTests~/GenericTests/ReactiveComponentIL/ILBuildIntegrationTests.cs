@@ -134,17 +134,21 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             Assert.IsFalse(observer.activeSelf);
             var binding = EditorCurveBinding.FloatCurve("", typeof(Animator), flag);
             Assert.AreEqual(0f, _blendTreeBackend.BaseLayerClip.GetFloatCurve(binding)?.Evaluate(0f));
-            var applyCurves = _blendTreeBackend.RootTree.AllReachableNodes().OfType<VirtualClip>()
+            var effectCurves = _vac.Layers
+                .Where(layer => layer.Name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix, System.StringComparison.Ordinal))
+                .SelectMany(layer => layer.StateMachine.AllStates())
+                .Select(state => state.Motion).OfType<VirtualClip>()
                 .Select(clip => clip.GetFloatCurve(binding)).Where(curve => curve != null).ToList();
-            Assert.That(applyCurves, Is.Not.Empty);
-            Assert.That(applyCurves.All(curve => curve.Evaluate(0f) == 1f), Is.True,
+            Assert.That(effectCurves, Is.Not.Empty);
+            Assert.That(effectCurves.All(curve => curve.Evaluate(0f) == 1f), Is.True,
                 "Only the base clip should reset the driven flag.");
 
             var animator = _root.GetComponent<Animator>() ?? _root.AddComponent<Animator>();
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             _asc.ControllerContext.Controllers[animator] = _vac;
             AddLayer(int.MinValue, "Base", _blendTreeBackend.BaseLayerTree);
-            AddLayer(1, "Apply", _blendTreeBackend.RootTree);
+            if (_blendTreeBackend.HasApplyTreeWork)
+                AddLayer(1, "Apply", _blendTreeBackend.RootTree);
             _context.DeactivateAllExtensionContexts();
             animator.Rebind();
 
@@ -282,26 +286,15 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
         [Test]
         public void Build_DelayParameters_InitializedFromExternalParamDefault()
         {
-            // Graph design:
-            //   3-case EG (Latency=2): reads Q, drives internal param "result"
-            //   2-case EG (Latency=1): reads "result" AND Q, drives object A's active state
-            //
-            // Depth analysis (BFS from ExternalEffect=0):
-            //   2-case EG depth=0, "result" depth=1, 3-case EG depth=1
-            //   ExternalSource depth = 1 + Latency(3-case EG=2) = 3
-            //   In the 2-case EG (depth=0, Latency=1): expectedParamDepth=1
-            //     "result" depth=1 → delay=0 (no delay)
-            //     Q (ExternalSource) depth=3 → delay=2 → creates Q/$1 and Q/$2
-            //
-            // Regression: those delay params were initialized to 0 because EnsureParameterPresent
-            // defaulted Q to 0. With the fix, they must be initialized to Q's correct default (1.0).
+            // The three-branch producer and two-branch consumer each have one-frame
+            // selection latency. Q therefore needs exactly one forwarding delay.
             var objA = CreateChild(_root, "A");
     
             var graph = new ReactionGraph();
             graph.Parameters.EnsureParameter("Q", 1.0f);
             var resultParam = graph.Parameters.AddParameter("result", 0);
     
-            // 3-case EffectGroup: three nodes driving resultParam → PriorityNode → Latency=2
+            // Three source branches still select in one frame.
             graph.AddNode(new ReactionNode(
                 new ParameterExpression("Q", 0.5f, ParameterExpression.ConditionMode.GreaterThan),
                 new DriveInternalParameter(resultParam, true)
@@ -314,9 +307,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
                 new Constant(false),
                 new DriveInternalParameter(resultParam, true)
             ));
-    
-            // 2-case EffectGroup: two nodes → ProxyCondition → Latency=1
-            // Condition reads BOTH "result" (internal) AND Q (external), forcing a 2-frame delay on Q.
+
+            // This condition consumes both result and Q.
             graph.AddNode(new ReactionNode(
                 new AndNode(
                     new InternalParameterCondition(resultParam),
@@ -336,13 +328,9 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
                 .Where(k => AlignNodesTransform.DelayParamBaseName(k) == "Q")
                 .ToList();
     
-            Assert.IsNotEmpty(delayParams, "Delay parameters for Q must be created by AlignNodesTransform");
-            foreach (var dp in delayParams)
-            {
-                Assert.AreEqual(1.0f, graph.Parameters.GetParameterInitialValue(dp),
-                    $"{dp} must start at Q's correct default (1.0), not 0 — " +
-                    "a wrong initial value causes multi-frame flicker on avatar load");
-            }
+            Assert.That(delayParams, Is.EqualTo(new[] { AlignNodesTransform.DelayParamName("Q", 1) }));
+            Assert.AreEqual(1.0f,
+                graph.Parameters.GetParameterInitialValue(AlignNodesTransform.DelayParamName("Q", 1)));
         }
     
         // ── Non-orphan ObjActive tracking ────────────────────────────────────
@@ -409,9 +397,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
         //
         // Unity backend preprocessing creates $$MA/RC/ActiveSelf$N parameters and
         // embeds them in ParameterExpression conditions. These have no effect-target nodes, so
-        // the original PruneOrphanedInternalParameters (which only checked effect targets) would
-        // prune them. After pruning the BranchNode blend tree references a missing VAC parameter,
-        // which Unity silently treats as 0, breaking external-clip-driven object state tracking.
+        // pruning them would leave generated effect-layer transitions referencing a missing VAC
+        // parameter, which Unity silently treats as 0.
     
         [Test]
         public void EnsureParameterPresent_ConvertsBoolParameterAndRetainsDefault()

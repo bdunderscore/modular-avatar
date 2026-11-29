@@ -19,7 +19,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             internal override void Offer(string stage, GameObject avatarRoot, AnimatorServicesContext animatorServices) { }
             internal override void Offer(string stage, ReactionGraph graph) { }
             internal override void Offer(string stage, IReadOnlyList<ReactionGraph> graphs) { }
-            internal override void Offer(string stage, EffectGroup group, VirtualMotion? motion) { }
+            internal override void Offer(string stage, EffectGroup group, VirtualLayer layer) { }
             public override void Dispose() { }
         }
 
@@ -35,7 +35,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
         internal abstract void Offer(string stage, IReadOnlyList<ReactionGraph> graphs);
 
         internal abstract void ConfigurePlatform(string platform);
-        internal abstract void Offer(string stage, EffectGroup group, VirtualMotion? motion);
+        internal abstract void Offer(string stage, EffectGroup group, VirtualLayer layer);
 
         private sealed class EnabledProbe : ReactiveDebugProbe
         {
@@ -90,11 +90,11 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 });
             }
 
-            internal override void Offer(string stage, EffectGroup group, VirtualMotion? motion)
+            internal override void Offer(string stage, EffectGroup group, VirtualLayer layer)
             {
                 Capture(stage, () =>
                 {
-                    var record = ReactiveDebugGraphSnapshot.SerializeEffectGroup(group, motion, _json,
+                    var record = ReactiveDebugGraphSnapshot.SerializeEffectGroup(group, layer, _json,
                         ref _nextMotionId);
                     ((JArray)_dump["effectGroups"]!).Add(record);
                 });

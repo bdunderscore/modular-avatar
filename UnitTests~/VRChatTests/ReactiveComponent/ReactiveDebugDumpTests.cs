@@ -171,10 +171,10 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 "Before backend.Build", "After OptimizeForBackend"
             }, stages);
             Assert.That(dump["effectGroups"]!.Values<JObject>()
-                .Any(g => g["motion"] != null && g["motion"]!.Type != JTokenType.Null), Is.True);
-            Assert.That(dump.SelectTokens("effectGroups[*]..floatCurves[*].propertyName")
+                .Any(g => g["layer"] != null && g["layer"]!.Type != JTokenType.Null), Is.True);
+            Assert.That(dump.SelectTokens("effectGroups[*].layer..floatCurves[*].propertyName")
                 .Any(token => token.Value<string>() == "m_IsActive"), Is.True,
-                "Generated effect-group motion must retain the expected active-state target binding.");
+                "Generated effect-group layer must retain the expected active-state target binding.");
 
             var initialGraph = dump["stages"]!.Values<JObject>().First()["graphs"]!.DeepClone();
             Assert.That(initialGraph.ToString(Formatting.None), Does.Contain("outfit"));
@@ -513,7 +513,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             Assert.That(original["effectGroups"]!.Values<JObject>().Any(group =>
                     group["targetKey"]?.Value<string>("kind") == "PropertyTarget"
                     && group["targetKey"]?.Value<string>("propertyName") == "m_Materials.Array.data[0]"
-                    && group["motion"]?.Type != JTokenType.Null),
+                    && group["layer"]?.Type != JTokenType.Null),
                 Is.True, "Known material-property groups must remain available without serializing object curves.");
             Assert.That(original.SelectTokens("$..objectCurves"), Is.Empty);
             var localSyncObject = original["input"]!["objects"]!.Values<JObject>()
@@ -588,7 +588,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 "A normal build must consume reconstructed source components.");
         }
         [Test]
-        public void Probe_RepresentsSharedAndCyclicVirtualMotionByReference()
+        public void Probe_RepresentsSharedAndCyclicVirtualMotionsInLayerStatesByReference()
         {
             ReactiveDebugDump.Enabled = true;
             var before = DumpFiles();
@@ -602,20 +602,24 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 .Add(new VirtualBlendTree.VirtualChildMotion { Motion = sharedClip })
                 .Add(new VirtualBlendTree.VirtualChildMotion { Motion = sharedClip })
                 .Add(new VirtualBlendTree.VirtualChildMotion { Motion = cyclic });
+            var layer = CreateProbeLayer(CreateRoot("cyclic-motion-probe"), root);
 
             using (var probe = ReactiveDebugProbe.Create())
             {
-                probe.Offer("Effect group blend tree", group, root);
+                probe.Offer("Effect group layer", group, layer);
             }
 
-            var motion = ReadNewDump(before)["effectGroups"]![0]!["motion"]!;
+            var serializedLayer = ReadNewDump(before)["effectGroups"]![0]!["layer"]!;
+            var motion = serializedLayer["states"]![0]!["motion"]!;
             Assert.That(motion.SelectTokens("$..ref").Any(), Is.True,
                 "Shared and cyclic motions must be represented by references rather than recursive expansion.");
             Assert.That(motion.SelectTokens("$..id").OfType<JValue>().Select(v => v.Value<int>()).Distinct().Count(),
                 Is.GreaterThanOrEqualTo(3));
+            Assert.That(serializedLayer["defaultState"]!.Value<int>(), Is.Zero);
+            Assert.That(serializedLayer["entryTransitions"], Is.TypeOf<JArray>());
         }
         [Test]
-        public void Probe_OmitsObjectCurvesFromCapturedMaterialMotion()
+        public void Probe_OmitsObjectCurvesFromCapturedMaterialLayer()
         {
             ReactiveDebugDump.Enabled = true;
             var root = CreateRoot("object-curve-probe");
@@ -632,17 +636,19 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 new[] { new ObjectReferenceKeyframe { time = 0.25f, value = hiddenClip } });
             motion.SetFloatCurve(EditorCurveBinding.FloatCurve("", typeof(GameObject), "m_IsActive"),
                 AnimationCurve.Constant(0, 1, 1));
+            var layer = CreateProbeLayer(root, motion);
             var before = DumpFiles();
 
             using (var probe = ReactiveDebugProbe.Create())
             {
-                probe.Offer("Effect group blend tree", group, motion);
+                probe.Offer("Effect group layer", group, layer);
             }
 
             var dump = ReadNewDump(before);
             var captured = dump["effectGroups"]!.Values<JObject>().Single();
-            Assert.That(captured["motion"]!.Type, Is.Not.EqualTo(JTokenType.Null));
-            Assert.That(captured["motion"]!.SelectTokens("$..floatCurves[*]").Any(), Is.True);
+            var capturedLayer = captured["layer"]!;
+            Assert.That(capturedLayer.Type, Is.Not.EqualTo(JTokenType.Null));
+            Assert.That(capturedLayer.SelectTokens("states[*].motion..floatCurves[*]").Any(), Is.True);
             Assert.That(dump.SelectTokens("$..objectCurves"), Is.Empty);
             Assert.That(dump.ToString(Formatting.None), Does.Not.Contain(material.name).And.Not.Contain(hiddenClip.name));
         }
@@ -1050,6 +1056,27 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             return root;
         }
 
+        private VirtualLayer CreateProbeLayer(GameObject root, VirtualMotion motion)
+        {
+            var context = CreateContext(root, WellKnownPlatforms.VRChatAvatar30);
+            var animatorServices = context.ActivateExtensionContextRecursive<AnimatorServicesContext>();
+            try
+            {
+                var controller = VirtualAnimatorController.Create(animatorServices.ControllerContext.CloneContext);
+                var layer = controller.AddLayer(new LayerPriority(0), "debug probe");
+                var stateMachine = layer.StateMachine!;
+                var state = stateMachine.AddState("debug probe");
+                state.Motion = motion;
+                state.WriteDefaultValues = true;
+                stateMachine.DefaultState = state;
+                return layer;
+            }
+            finally
+            {
+                context.DeactivateAllExtensionContexts();
+            }
+        }
+
         private AnimationClip AddActiveStateAnimation(GameObject root, GameObject target, string name,
             float firstTime, float firstValue, float secondTime, float secondValue, GameObject? secondTarget = null)
         {
@@ -1123,7 +1150,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             var groups = new JArray(dump["effectGroups"]!.Values<JObject>().Select(group => new JObject
             {
                 ["targetKey"] = group["targetKey"]!.DeepClone(),
-                ["floatCurves"] = new JArray(group.SelectTokens("motion..floatCurves[*]").Select(curve =>
+                ["floatCurves"] = new JArray(group.SelectTokens("layer..floatCurves[*]").Select(curve =>
                 {
                     var copy = (JObject)curve.DeepClone();
                     copy.Remove("path");

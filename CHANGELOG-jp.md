@@ -13,6 +13,7 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ### Fixed
 
 ### Changed
+- [#2236] Reactive Components がBlendTree実装から個別レイヤーで実装するように戻した。
 
 ### Removed
 

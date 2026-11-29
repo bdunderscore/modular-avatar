@@ -122,6 +122,7 @@ namespace nadena.dev.modular_avatar.core.editor
                         var state = baseLayer.StateMachine!.AddState("Base");
                         baseLayer.StateMachine.DefaultState = state;
                         state.Motion = vrcBackend.BaseBlendTree;
+                        state.WriteDefaultValues = true;
                     }
                 }
 
