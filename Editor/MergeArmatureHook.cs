@@ -26,6 +26,7 @@
 
 #if MA_VRCSDK3_AVATARS
 using VRC.Dynamics;
+using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Dynamics.PhysBone.Components;
 #endif
 using System;
@@ -118,6 +119,9 @@ namespace nadena.dev.modular_avatar.core.editor
             }
 
             foreach (var c in avatarGameObject.transform.GetComponentsInChildren<VRCConstraintBase>(true))
+                RetainBoneReferences(c);
+
+            foreach (var c in avatarGameObject.transform.GetComponentsInChildren<VRCRaycast>(true))
                 RetainBoneReferences(c);
 #endif
 
