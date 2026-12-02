@@ -14,8 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2252] Added `MA Native Facial Tracking`, which allows for configuring the VRChat native facial tracking system
 
 ### Fixed
-- [#2245] Fixed `VRC Raycast`'s Root Transform becoming missing when it references a Humanoid bone merged by
-  `MA Merge Armature`
+- [#2245] Fixed `VRC Raycast`'s Root Transform becoming missing when it references a Humanoid bone merged by `MA Merge Armature`
 
 ### Changed
 
