@@ -10,13 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
-- [#2257] Fixed manual-value `MA Menu Item` controls changing an `MA Parameters` default when no control for the parameter uses Auto Value.
-- [#2259] Reverted some `MA Menu Item` behavior to its pre-1.19.x state.
-  - `MA Menu Item`s which are bound to parameters defined in another `MA Parameters` component or `Expression Parameters`
-     asset, where that parameter is a boolean parameter, will ignore their Is Default, set a menu item value of 1, and
-     use the MA Parameters default value. This roughly matches 1.18.x behavior.
-  - `MA Menu Items` bound to float parameters will continue to use post-1.19.x behavior, where we consider the Is Default
-    state of the menu item.
+- [#2245] Fixed `VRC Raycast`'s Root Transform becoming missing when it references a Humanoid bone merged by
+  `MA Merge Armature`
 
 ### Changed
 

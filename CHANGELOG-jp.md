@@ -12,6 +12,7 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 - [#2252] VRChat のネイティブフェイストラッキングシステムを設定できる `MA Native Facial Tracking` を追加しました
 
 ### Fixed
+- [#2245] `VRC Raycast` のRoot TransformがMA Merge ArmatureでマージされるHumanoid Boneだった場合にMissingとなるのを修正
 
 ### Changed
 

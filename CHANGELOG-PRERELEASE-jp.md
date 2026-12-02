@@ -10,14 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
-- [#2257] 同じパラメーターを参照する `MA Menu Item` がすべて手動で値を設定している場合に、`MA Parameters` の初期値が変わる問題を修正しました。
+- [#2245] `VRC Raycast` のRoot TransformがMA Merge ArmatureでマージされるHumanoid Boneだった場合にMissingとなるのを修正
 
 ### Changed
-- [#2259] `MA Menu Item` の一部の挙動を 1.19.x より前の仕様に戻しました。
-  - `MA Parameters` コンポーネントまたは `Expression Parameters` アセットで定義された Bool パラメーターを参照し、
-    値を自動設定にしている場合、メニュー項目の値は `1` になります。「初期設定にする」の設定は使わず、パラメーター側
-    の初期値に従います。これは 1.18.x とほぼ同じ挙動です。
-  - Float パラメーターを参照する場合は、引き続き 1.19.x 以降と同様に、メニュー項目の「初期設定にする」の設定が考慮されます。
 
 ### Removed
 - [#2260] VRCSDK 3.11.0以降を使用している場合、 `Sync Parameter Sequence` を廃止しました。このSDKバージョンだと、
