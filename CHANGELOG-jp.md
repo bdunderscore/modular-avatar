@@ -11,7 +11,6 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ### Added
 
 ### Fixed
-- [#2242] ゲームオブジェクトを制御する Object Toggle をすべてオフにしても、Reactive Component の効果が残る問題を修正しました。
 
 ### Changed
 
@@ -20,6 +19,11 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ### Security
 
 ### Deprecated
+
+## [1.19.3] - [2026-12-02]
+
+### Fixed
+- [#2242] ゲームオブジェクトを制御する Object Toggle をすべてオフにしても、Reactive Component の効果が残る問題を修正しました。
 
 ## [1.19.2] - [2026-11-29]
 

@@ -10,7 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
-- [#2242] Fixed reactive component effects remaining applied after all Object Toggles controlling its GameObject were turned off.
 
 ### Changed
 
@@ -19,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 ### Deprecated
+
+## [1.19.3] - [2026-12-02]
+
+### Fixed
+- [#2242] Fixed reactive component effects remaining applied after all Object Toggles controlling its GameObject were turned off.
 
 ## [1.19.2] - [2026-11-29]
 
