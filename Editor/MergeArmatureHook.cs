@@ -121,8 +121,11 @@ namespace nadena.dev.modular_avatar.core.editor
             foreach (var c in avatarGameObject.transform.GetComponentsInChildren<VRCConstraintBase>(true))
                 RetainBoneReferences(c);
 
+#if MA_VRCSDK3_AVATARS_3_10_3_OR_NEWER
             foreach (var c in avatarGameObject.transform.GetComponentsInChildren<VRCRaycast>(true))
                 RetainBoneReferences(c);
+#endif
+
 #endif
 
             foreach (var c in avatarGameObject.transform.GetComponentsInChildren<IConstraint>(true))
