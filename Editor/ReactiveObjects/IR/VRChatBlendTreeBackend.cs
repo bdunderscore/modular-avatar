@@ -391,11 +391,6 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             _inner.SetParameterInitialValue(name, value);
         }
 
-        public void AddBaseStateBinding(string parameterName, float value)
-        {
-            _inner.AddBaseStateBinding(parameterName, value);
-        }
-
 
         private readonly struct ReactiveMoveEntry
         {

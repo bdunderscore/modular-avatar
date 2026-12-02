@@ -103,8 +103,6 @@ namespace nadena.dev.modular_avatar.core.editor.rc.Transformations
             {
                 var parameter = backend.AddUniqueParameter($"ObjDriven/{obj.name}", 0);
                 objectToDrivenParameter[obj] = parameter;
-                // Reset the driven flag when no apply-layer rule writes it.
-                backend.AddBaseStateBinding(parameter, 0);
             }
         }
         private static IExpression ReplaceObjectActiveStates(

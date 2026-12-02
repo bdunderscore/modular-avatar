@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- [#2242] ゲームオブジェクトを制御する Object Toggle をすべてオフにしても、Reactive Component の効果が残る問題を修正しました。
 
 ### Changed
 

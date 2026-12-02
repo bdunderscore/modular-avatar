@@ -14,10 +14,10 @@ namespace nadena.dev.modular_avatar.core.editor.rc
 
 
         /// <summary>
-       ///     Allocates a uniquely named parameter with the specified initial value.
+       ///     Allocates a uniquely named parameter with the specified initial value and runtime fallback.
        /// </summary>
        /// <param name="prefix">The prefix used to generate the parameter name.</param>
-       /// <param name="initialValue">The parameter's initial value.</param>
+       /// <param name="initialValue">The parameter's initial value and base-state fallback.</param>
        /// <returns>The generated parameter name.</returns>
        string AddUniqueParameter(string prefix, float initialValue);
 
@@ -34,14 +34,6 @@ namespace nadena.dev.modular_avatar.core.editor.rc
         /// <param name="name">The parameter name.</param>
         /// <param name="value">The initial value.</param>
         void SetParameterInitialValue(string name, float value);
-
-        /// <summary>
-        ///     Registers an animator parameter base-state binding. This does not change the
-        ///     parameter's initial value.
-        /// </summary>
-        /// <param name="parameterName">The animator parameter name.</param>
-        /// <param name="value">The value to bind in the base state.</param>
-        void AddBaseStateBinding(string parameterName, float value);
 
         /// <summary>
         ///     Lowers a reaction graph into the backend's output representation.

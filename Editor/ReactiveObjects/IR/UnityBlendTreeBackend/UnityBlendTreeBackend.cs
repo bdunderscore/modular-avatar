@@ -115,18 +115,15 @@ namespace nadena.dev.modular_avatar.core.editor.rc
 
         public string AddUniqueParameter(string prefix, float value)
         {
-            return Parameters.AddParameter(prefix, value);
+            var name = Parameters.AddParameter(prefix, value);
+            // Keep the runtime fallback separate from the animator's evaluated startup value.
+            (_parameterBaseBindings ??= new()).Add((name, value));
+            return name;
         }
 
         public void SetParameterInitialValue(string name, float value)
         {
             Parameters.SetParameterInitialValue(name, value);
-        }
-
-        public void AddBaseStateBinding(string parameterName, float value)
-        {
-            // Defer curve creation until unused internal parameters have been pruned.
-            (_parameterBaseBindings ??= new()).Add((parameterName, value));
         }
 
         public float GetParameterInitialValue(string parameterName)
@@ -249,6 +246,7 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                     group.Emit(this);
             }
 
+            WriteParameterBaseBindings();
             CommitParameters(HasApplyTreeWork || HasBaseTreeWork);
         }
 
@@ -272,20 +270,22 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             AssertDecomposed(graph);
 
             graph.Parameters.PruneOrphanedInternalParameters(graph);
+            return SplitIntoSubgraphsTransform.Apply(graph);
+        }
 
+        private void WriteParameterBaseBindings()
+        {
             if (_parameterBaseBindings is { } bindings)
             {
                 foreach (var (name, value) in bindings)
                 {
-                    if (!graph.Parameters.HasParameter(name)) continue;
+                    if (!Parameters.HasParameter(name)) continue;
                     BaseLayerClip.SetFloatCurve(EditorCurveBinding.FloatCurve("", typeof(Animator), name),
                         AnimationCurve.Constant(0, 1, value));
                 }
 
                 _parameterBaseBindings = null;
             }
-
-            return SplitIntoSubgraphsTransform.Apply(graph);
         }
 
         private static void AssertDecomposed(ReactionGraph graph)
