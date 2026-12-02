@@ -176,6 +176,86 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
                 Assert.AreEqual(!driven, observer.activeSelf);
             }
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Build_InactiveShapeTargetResetsWhenAllDriversTurnOff(bool writeDefaults)
+        {
+            var target = CreateChild(_root, "target");
+            target.SetActive(false);
+            var renderer = CreateChild(_root, "body").AddComponent<SkinnedMeshRenderer>();
+            renderer.sharedMesh = TrackObject(CreateBlendShapeMesh("shape"));
+            renderer.SetBlendShapeWeight(0, 100f);
+
+            var graph = new ReactionGraph();
+            graph.Parameters.EnsureParameter("Activate", 1f);
+            graph.Parameters.EnsureParameter("Deactivate1", 0f);
+            graph.Parameters.EnsureParameter("Deactivate2", 0f);
+            graph.AddNode(new ReactionNode(
+                new ParameterExpression("Activate"),
+                new DriveActiveState(target, true)
+            ));
+            graph.AddNode(new ReactionNode(
+                new ParameterExpression("Deactivate1"),
+                new DriveActiveState(target, false)
+            ));
+            graph.AddNode(new ReactionNode(
+                new ParameterExpression("Deactivate2"),
+                new DriveActiveState(target, false)
+            ));
+            graph.AddNode(new ReactionNode(
+                new ObjectActiveState(target, ObjectActiveState.State.Active),
+                new SetShapeKey(renderer, "shape", 0f)
+            ));
+
+            var writeDefaultsLayer = _vac.AddLayer(LayerPriority.Default, "Write defaults policy");
+            var writeDefaultsState = writeDefaultsLayer.StateMachine.AddState(
+                "Write defaults policy", motion: VirtualClip.Create("Write defaults policy"));
+            writeDefaultsState.WriteDefaultValues = writeDefaults;
+            writeDefaultsLayer.StateMachine.DefaultState = writeDefaultsState;
+
+            Build(graph);
+
+            var animator = _root.GetComponent<Animator>() ?? _root.AddComponent<Animator>();
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            _asc.ControllerContext.Controllers[animator] = _vac;
+            AddLayer(int.MinValue, "Base", _blendTreeBackend.BaseLayerTree);
+            if (_blendTreeBackend.HasApplyTreeWork)
+                AddLayer(1, "Apply", _blendTreeBackend.RootTree);
+            _context.DeactivateAllExtensionContexts();
+            animator.Rebind();
+
+            AssertState(true, 0f);
+            animator.SetFloat("Activate", 0f);
+            AssertState(false, 100f);
+            animator.SetFloat("Activate", 1f);
+            AssertState(true, 0f);
+
+            void AddLayer(int priority, string name, VirtualMotion motion)
+            {
+                var layer = _vac.AddLayer(new LayerPriority(priority), name);
+                layer.DefaultWeight = 1f;
+                layer.StateMachine.DefaultState = layer.StateMachine.AddState(name, motion: motion);
+            }
+
+            void AssertState(bool active, float weight)
+            {
+                for (var i = 0; i < 30; i++) animator.Update(1f / 60f);
+                Assert.AreEqual(active, target.activeSelf);
+                Assert.AreEqual(weight, renderer.GetBlendShapeWeight(0));
+            }
+        }
+
+        private static Mesh CreateBlendShapeMesh(string shapeName)
+        {
+            var mesh = new Mesh
+            {
+                vertices = new[] { Vector3.zero, Vector3.right, Vector3.up },
+                triangles = new[] { 0, 1, 2 },
+            };
+            mesh.AddBlendShapeFrame(shapeName, 100f, new Vector3[3], new Vector3[3], new Vector3[3]);
+            return mesh;
+        }
     
         [Test]
         public void Build_InactiveObjectDrivenByExternalParamWithDefault_StartsActive()

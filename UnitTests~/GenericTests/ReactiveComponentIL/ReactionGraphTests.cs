@@ -97,6 +97,16 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
     
             Assert.AreEqual(2, orNode.Children.Count, "wrong number of children at OrNode: " + targetRule);
             Assert.AreEqual(2, andNode.Children.Count, "wrong number of children at AndNode: " + targetRule);
+
+            if (hasDriver)
+            {
+                Assert.AreEqual(initialExpr, orNode.Children[1], "missing initial expression: " + targetRule);
+            }
+            else
+            {
+                Assert.AreEqual(new Constant(false), orNode.Children[1],
+                    "initial expression should be missing: " + targetRule);
+            }
     
             if (hasExternalAnimation)
             {
@@ -131,33 +141,27 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
                     Assert.AreEqual(sourceCurve.Evaluate(key.time), parameterCurve.Evaluate(key.time));
                 }
     
-                // Base layer should seed initial active state and parameter defaults
+                // The backend emits the parameter fallback after pruning unused parameters.
+                var sceneDefault = obj.activeSelf ? 1f : 0f;
+                ILBuild.Simplify(graph);
+                _blendTreeBackend.Build(graph);
+
                 var path = _asc.ObjectPathRemapper.GetVirtualPathForObject(obj);
                 var baseActiveCurve = _blendTreeBackend.BaseLayerClip.GetFloatCurve(
                     EditorCurveBinding.FloatCurve(path, typeof(GameObject), "m_IsActive"));
                 Assert.IsNotNull(baseActiveCurve, "Base layer missing active-state default curve");
-                Assert.AreEqual(obj.activeSelf ? 1 : 0, baseActiveCurve.keys[0].value);
+                Assert.AreEqual(sceneDefault, baseActiveCurve.keys[0].value);
     
                 var baseParamCurve = _blendTreeBackend.BaseLayerClip.GetFloatCurve(
                     EditorCurveBinding.FloatCurve("", typeof(Animator), pe.ParameterName));
                 Assert.IsNotNull(baseParamCurve, "Base layer missing parameter default curve");
-                Assert.AreEqual(obj.activeSelf ? 1 : 0, baseParamCurve.keys[0].value);
+                Assert.AreEqual(sceneDefault, baseParamCurve.keys[0].value);
             }
             else
             {
                 Assert.That(andNode.Children[0], Is.EqualTo(new Constant(
                     wantState == obj.activeSelf
                 )));
-            }
-    
-            if (hasDriver)
-            {
-                Assert.AreEqual(initialExpr, orNode.Children[1], "missing initial expression: " + targetRule);
-            }
-            else
-            {
-                Assert.AreEqual(new Constant(false), orNode.Children[1],
-                    "initial expression should be missing: " + targetRule);
             }
         }
     
