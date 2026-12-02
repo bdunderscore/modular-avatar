@@ -26,8 +26,8 @@
 
 #if MA_VRCSDK3_AVATARS
 using VRC.Dynamics;
-using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Dynamics.PhysBone.Components;
+using VRC.SDK3.Avatars.Components;
 #endif
 using System;
 using System.Collections.Generic;
