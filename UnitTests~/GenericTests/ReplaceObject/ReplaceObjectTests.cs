@@ -110,6 +110,67 @@ namespace nadena.dev.modular_avatar.test.Tests.ReplaceObject
             
             Assert.IsTrue(errors.Any(e => e.TheError.Severity == ErrorSeverity.Error));
         }
+
+        [Test]
+        public void RejectsReplacingInactiveAncestor()
+        {
+            var root = CreateRoot("root");
+            var ancestor = CreateChild(root, "ancestor");
+            var replacement = CreateChild(ancestor, "replacement");
+            replacement.AddComponent<ModularAvatarReplaceObject>().targetObject.Set(ancestor);
+            ancestor.SetActive(false);
+
+            var errors = ErrorReport.CaptureErrors(() => Process(root));
+
+            Assert.That(errors.Select(e => (e.TheError as SimpleError)?.TitleKey),
+                Is.EqualTo(new[] { "error.replace_object.parent_of_target" }));
+            Assert.IsTrue(ancestor != null);
+            Assert.IsTrue(replacement == null);
+        }
+
+        [Test]
+        public void ContinuesAfterInvalidReplacementDestroysNestedReplacement()
+        {
+            var root = CreateRoot("root");
+            var replacee = CreateChild(root, "replacee");
+            var invalid = CreateChild(root, "invalid replacement");
+            var nested = CreateChild(invalid, "nested replacement");
+            var valid = CreateChild(root, "valid replacement");
+            invalid.AddComponent<ModularAvatarReplaceObject>();
+            nested.AddComponent<ModularAvatarReplaceObject>().targetObject.Set(replacee);
+            valid.AddComponent<ModularAvatarReplaceObject>().targetObject.Set(replacee);
+            var reference = root.AddComponent<TestComponent>();
+            reference.gameObjectRef = replacee;
+
+            var errors = ErrorReport.CaptureErrors(() => Process(root));
+
+            Assert.That(errors.Select(e => (e.TheError as SimpleError)?.TitleKey),
+                Is.EqualTo(new[] { "error.replace_object.null_target" }));
+            Assert.IsTrue(replacee == null);
+            Assert.AreEqual(valid, reference.gameObjectRef);
+            Assert.AreEqual(valid.transform, root.transform.GetChild(0));
+        }
+
+        [Test]
+        public void RewritesReferencesWhenReplaceeHasMissingScript()
+        {
+            var root = CreateRoot("root");
+            var replacee = CreatePrefab("MissingScript.prefab");
+            replacee.transform.SetParent(root.transform);
+            var replacement = CreateChild(root, "replacement");
+            replacement.AddComponent<ModularAvatarReplaceObject>().targetObject.Set(replacee);
+            var reference = root.AddComponent<TestComponent>();
+            reference.gameObjectRef = replacee;
+            reference.transformRef = replacee.transform;
+
+            Assert.That(UnityEditor.GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(replacee), Is.EqualTo(1));
+
+            Process(root);
+
+            Assert.IsTrue(replacee == null);
+            Assert.AreEqual(replacement, reference.gameObjectRef);
+            Assert.AreEqual(replacement.transform, reference.transformRef);
+        }
     
         [Test]
         public void abortWhenTargetNull()
