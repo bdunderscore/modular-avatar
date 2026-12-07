@@ -133,7 +133,7 @@ jobs:
         if: needs.changed-files.outputs.run-unity == 'true'
         run: |
           if [ $unity_major_version = 2022 ]; then
-            echo "unity_version=2022.3.6f1" >> $GITHUB_OUTPUT
+            echo "unity_version=2022.3.22f1" >> $GITHUB_OUTPUT
           elif [ $unity_major_version = 6000.0 ]; then
             echo "unity_version=6000.0.67f1" >> $GITHUB_OUTPUT
           elif [ $unity_major_version = 6000.5 ]; then
