@@ -89,7 +89,7 @@ namespace nadena.dev.modular_avatar.core.editor
         private BuildContext _context;
 
         private readonly ImmutableList<string> PhysBoneSuffixes = ParameterPolicy.PhysBoneSuffixes;
-        
+
         class ParameterInfo
         {
             private static long encounterOrderCounter;
@@ -567,113 +567,40 @@ namespace nadena.dev.modular_avatar.core.editor
                             break;
                         }
 
-                        case IVirtualizeAnimatorController or IVirtualizeMotion:
+                        case IVirtualizeAnimatorController
+                            when animServices.ControllerContext.Controllers.TryGetValue(component, out var controller):
+                            ProcessVirtualAnimatorController(controller, GetAnimatorRemapper(component, paramInfo));
+                            break;
+
+                        case IVirtualizeMotion motion
+                            when animServices.ControllerContext.GetVirtualizedMotion(motion) is { } virtualMotion:
+                            ProcessVirtualMotion(virtualMotion, GetAnimatorRemapper(component, paramInfo));
+                            break;
+
+#if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
+                        case ModularAvatarNativeFT { enabled: true } tracking
+                            when tracking.ParameterBehaviors.Any(behavior => behavior?.HasAnimatorOutput == true):
                         {
-                            var mappings = paramInfo.GetParameterRemappingsAt(obj);
-                            var prefixMappings = mappings.Where(k => k.Key.Item1 == ParameterNamespace.PhysBonesPrefix)
-                                .ToDictionary(kvp => kvp.Key.Item2, kvp => kvp.Value);
-                            _context.PluginBuildContext.GetState<CollisionTagRenameMappings>().TryGetMap(
-                                obj, out var collisionTagMap);
-                            HashSet<string> reportedAmbiguousCollisionTagParameters = null;
-                            var staticMappings = mappings.SelectMany(item =>
+                            var remap = GetAnimatorRemapper(tracking, paramInfo);
+                            var behaviors = tracking.ParameterBehaviors;
+                            for (var i = 0; i < behaviors.Count; i++)
                             {
-                                if (item.Key.Item1 == ParameterNamespace.Animator) return new[] { item };
+                                var behavior = behaviors[i];
+                                if (behavior?.HasAnimatorOutput != true) continue;
 
-                                return PhysBoneSuffixes.Select(suffix =>
-                                    new KeyValuePair<(ParameterNamespace, string), ParameterMapping>(
-                                        (ParameterNamespace.Animator, item.Key.Item2 + suffix),
-                                        new ParameterMapping(item.Value.ParameterName + suffix, item.Value.IsHidden)
-                                    )
-                                );
-                            }).ToImmutableDictionary();
-
-                            bool RejectAmbiguousCollisionTagParameter(string parameterName)
-                            {
-                                const string collisionTagSeparator = "_CollisionTag_";
-                                var separatorIndex =
-                                    parameterName.IndexOf(collisionTagSeparator, StringComparison.Ordinal);
-                                if (separatorIndex < 0 ||
-                                    parameterName.IndexOf(
-                                        collisionTagSeparator, separatorIndex + 1,
-                                        StringComparison.Ordinal) < 0) return false;
-
-                                if ((reportedAmbiguousCollisionTagParameters ??= new HashSet<string>()).Add(
-                                        parameterName))
+                                var parameter = behavior.AnimatorParameter;
+                                if (remap((ParameterNamespace.Animator, parameter), out var mapping) &&
+                                    mapping.ParameterName != parameter)
                                 {
-                                    BuildReport.LogFatal("error.rename_collision_tags.ambiguous_parameter",
-                                        parameterName, component);
+                                    // Since the inner behaviors are managed references, make sure we don't
+                                    // accidentally mutate them in place and create persistent changes
+                                    behaviors[i] = behavior.WithAnimatorParameter(mapping.ParameterName);
                                 }
-
-                                return true;
                             }
-                            ParameterRemapper remap =
-                                ((ParameterNamespace, string) parameter, out ParameterMapping mapping) =>
-                                {
-                                    mapping = new ParameterMapping(parameter.Item2);
-                                    if (parameter.Item1 != ParameterNamespace.Animator) return false;
-                                    if (RejectAmbiguousCollisionTagParameter(parameter.Item2)) return false;
 
-                                    if (staticMappings.TryGetValue(parameter, out mapping)) return true;
-                                    if (mappings.TryGetValue((ParameterNamespace.PhysBonesPrefix, parameter.Item2), out mapping))
-                                    {
-                                        return true;
-                                    }
-                                    
-                                    foreach (var kvp in prefixMappings)
-                                    {
-                                        var tagPrefix = kvp.Key + "_CollisionTag_";
-                                        if (parameter.Item2.StartsWith(tagPrefix, StringComparison.Ordinal))
-                                        {
-                                            var tag = parameter.Item2.Substring(tagPrefix.Length);
-                                            var remappedTag = tag;
-                                            if (collisionTagMap != null &&
-                                                collisionTagMap.TryGetValue(tag, out var mappedTag))
-                                            {
-                                                remappedTag = mappedTag;
-                                            }
-
-                                            var remappedParameter =
-                                                kvp.Value.ParameterName + "_CollisionTag_" + remappedTag;
-                                            if (RejectAmbiguousCollisionTagParameter(remappedParameter)) return false;
-
-                                            mapping = new ParameterMapping(remappedParameter, kvp.Value.IsHidden);
-                                            return true;
-                                        }
-                                    }
-
-                                    var separatorIndex =
-                                        parameter.Item2.IndexOf("_CollisionTag_", StringComparison.Ordinal);
-                                    if (separatorIndex < 0) return false;
-
-                                    var fallbackTag =
-                                        parameter.Item2.Substring(separatorIndex + "_CollisionTag_".Length);
-                                    if (collisionTagMap == null ||
-                                        !collisionTagMap.TryGetValue(fallbackTag, out var fallbackRemappedTag))
-                                        return false;
-
-                                    var fallbackRemappedParameter = parameter.Item2.Substring(0, separatorIndex) +
-                                                                    "_CollisionTag_" + fallbackRemappedTag;
-                                    if (RejectAmbiguousCollisionTagParameter(fallbackRemappedParameter)) return false;
-
-                                    mapping = new ParameterMapping(fallbackRemappedParameter);
-                                    return true;
-                                };
-
-                            if (component is IVirtualizeAnimatorController &&
-                                animServices.ControllerContext.Controllers.TryGetValue(component, out var controller))
-                            {
-                                ProcessVirtualAnimatorController(controller, remap);
-                            }
-                            else if (component is IVirtualizeMotion motion &&
-                                     animServices.ControllerContext.GetVirtualizedMotion(motion) is
-                                     {
-                                         /* non-null */
-                                     } virtualMotion)
-                            {
-                                ProcessVirtualMotion(virtualMotion, remap);
-                            }
                             break;
                         }
+#endif
 
                         case ModularAvatarMenuInstaller installer:
                         {
@@ -760,6 +687,101 @@ namespace nadena.dev.modular_avatar.core.editor
             }
 
             return rv;
+        }
+
+        private ParameterRemapper GetAnimatorRemapper(Component component, ndmf.ParameterInfo paramInfo)
+        {
+            var obj = component.gameObject;
+            var mappings = paramInfo.GetParameterRemappingsAt(obj);
+            var prefixMappings = mappings.Where(k => k.Key.Item1 == ParameterNamespace.PhysBonesPrefix)
+                .ToDictionary(kvp => kvp.Key.Item2, kvp => kvp.Value);
+            _context.PluginBuildContext.GetState<CollisionTagRenameMappings>().TryGetMap(obj, out var collisionTagMap);
+            HashSet<string> reportedAmbiguousCollisionTagParameters = null;
+            var staticMappings = mappings.SelectMany(item =>
+            {
+                if (item.Key.Item1 == ParameterNamespace.Animator) return new[] { item };
+
+                return PhysBoneSuffixes.Select(suffix =>
+                    new KeyValuePair<(ParameterNamespace, string), ParameterMapping>(
+                        (ParameterNamespace.Animator, item.Key.Item2 + suffix),
+                        new ParameterMapping(item.Value.ParameterName + suffix, item.Value.IsHidden)
+                    )
+                );
+            }).ToImmutableDictionary();
+
+            return TryRemap;
+
+            bool RejectAmbiguousCollisionTagParameter(string parameterName)
+            {
+                const string collisionTagSeparator = "_CollisionTag_";
+                var separatorIndex =
+                    parameterName.IndexOf(collisionTagSeparator, StringComparison.Ordinal);
+                if (separatorIndex < 0 ||
+                    parameterName.IndexOf(
+                        collisionTagSeparator, separatorIndex + 1,
+                        StringComparison.Ordinal) < 0) return false;
+
+                if ((reportedAmbiguousCollisionTagParameters ??= new HashSet<string>()).Add(
+                        parameterName))
+                {
+                    BuildReport.LogFatal("error.rename_collision_tags.ambiguous_parameter",
+                        parameterName, component);
+                }
+
+                return true;
+            }
+
+            bool TryRemap((ParameterNamespace, string) parameter, out ParameterMapping mapping)
+            {
+                mapping = new ParameterMapping(parameter.Item2);
+                if (parameter.Item1 != ParameterNamespace.Animator) return false;
+                if (RejectAmbiguousCollisionTagParameter(parameter.Item2)) return false;
+
+                if (staticMappings.TryGetValue(parameter, out mapping)) return true;
+                if (mappings.TryGetValue((ParameterNamespace.PhysBonesPrefix, parameter.Item2), out mapping))
+                {
+                    return true;
+                }
+
+                foreach (var kvp in prefixMappings)
+                {
+                    var tagPrefix = kvp.Key + "_CollisionTag_";
+                    if (parameter.Item2.StartsWith(tagPrefix, StringComparison.Ordinal))
+                    {
+                        var tag = parameter.Item2.Substring(tagPrefix.Length);
+                        var remappedTag = tag;
+                        if (collisionTagMap != null &&
+                            collisionTagMap.TryGetValue(tag, out var mappedTag))
+                        {
+                            remappedTag = mappedTag;
+                        }
+
+                        var remappedParameter =
+                            kvp.Value.ParameterName + "_CollisionTag_" + remappedTag;
+                        if (RejectAmbiguousCollisionTagParameter(remappedParameter)) return false;
+
+                        mapping = new ParameterMapping(remappedParameter, kvp.Value.IsHidden);
+                        return true;
+                    }
+                }
+
+                var separatorIndex =
+                    parameter.Item2.IndexOf("_CollisionTag_", StringComparison.Ordinal);
+                if (separatorIndex < 0) return false;
+
+                var fallbackTag =
+                    parameter.Item2.Substring(separatorIndex + "_CollisionTag_".Length);
+                if (collisionTagMap == null ||
+                    !collisionTagMap.TryGetValue(fallbackTag, out var fallbackRemappedTag))
+                    return false;
+
+                var fallbackRemappedParameter = parameter.Item2.Substring(0, separatorIndex) +
+                                                "_CollisionTag_" + fallbackRemappedTag;
+                if (RejectAmbiguousCollisionTagParameter(fallbackRemappedParameter)) return false;
+
+                mapping = new ParameterMapping(fallbackRemappedParameter);
+                return true;
+            }
         }
 
         private void ProcessMenuInstaller(ModularAvatarMenuInstaller installer,
