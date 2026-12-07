@@ -8,7 +8,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- [#2252] Added `MA Native Facial Tracking`, which allows for configuring the VRChat native facial tracking system
 
 ### Fixed
 
@@ -19,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 ### Deprecated
+
+## [1.20.0-alpha.0] - [2026-12-07]
+
+### Added
+- [#2252] Added `MA Native Facial Tracking`, which allows for configuring the VRChat native facial tracking system
 
 ## [1.19.3] - [2026-12-02]
 
