@@ -35,22 +35,31 @@ namespace nadena.dev.modular_avatar.test.SharedInterfacesImpl
             {
                 if (_scriptToDirectory != null) return _scriptToDirectory;
                 
-                _scriptToDirectory = new Dictionary<System.Type, string>();
+                var scriptToDirectory = new Dictionary<Type, string>();
                 foreach (var guid in AssetDatabase.FindAssets("t:MonoScript", new string[] {"Packages/nadena.dev.modular-avatar/UnitTests"}))
                 {
                     var path = AssetDatabase.GUIDToAssetPath(guid);
-                    var obj = AssetDatabase.LoadAssetAtPath<MonoScript>(path);
-                    if (obj != null && obj.GetClass() != null)
+                    var script = AssetDatabase.LoadAssetAtPath<MonoScript>(path);
+                    var type = script != null ? script.GetClass() : null;
+                    var directory = Path.GetDirectoryName(path);
+                    if (type == null || directory == null) continue;
+
+                    if (scriptToDirectory.TryGetValue(type, out var existingDirectory))
                     {
-                        var assetDir = Path.GetDirectoryName(path);
-                        if (assetDir != null)
+                        if (!string.Equals(existingDirectory, directory, StringComparison.Ordinal))
                         {
-                            _scriptToDirectory.Add(obj.GetClass(), assetDir);
+                            throw new InvalidOperationException(
+                                $"Test script type '{type.FullName}' is defined in multiple directories: " +
+                                $"'{existingDirectory}' and '{directory}'.");
                         }
+                    }
+                    else
+                    {
+                        scriptToDirectory.Add(type, directory);
                     }
                 }
     
-                return _scriptToDirectory;
+                return _scriptToDirectory = scriptToDirectory;
             }
         }
         

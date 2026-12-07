@@ -1,4 +1,5 @@
 Tests
 nadena.dev.modular-avatar.tests
 nadena.dev.modular-avatar.tests.vrchat
+nadena.dev.modular-avatar.tests.inspector.vrchat.nativeft
 nadena.dev.modular-avatar.tests.playmode

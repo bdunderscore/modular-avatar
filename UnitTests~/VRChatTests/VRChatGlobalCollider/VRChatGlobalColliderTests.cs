@@ -373,9 +373,8 @@ namespace nadena.dev.modular_avatar.test.Tests.VRChatGlobalCollider
             Assert.AreEqual(0.55f, desc.collider_torso.radius, 1e-6f);
     
             // First auto -> VRC Physbone Collider
-            var pbCollider = auto1.RootTransform.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.StartsWith("MA_ColliderRoot_PhysCollider_"));
-            Assert.NotNull(pbCollider, "VRC PhysBone collider should be created");
-            var pb = pbCollider.GetComponentInChildren<VRCPhysBoneCollider>();
+            var pb = autoObj1.transform.GetComponentInChildren<VRCPhysBoneCollider>(true);
+            Assert.NotNull(pb, "VRC PhysBone collider should be created");
             Assert.AreEqual(0.51f, pb.radius, 1e-6f);
 
             // Autos should have taken next available finger colliders in priority order

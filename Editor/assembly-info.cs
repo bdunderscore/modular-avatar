@@ -11,3 +11,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("nadena.dev.modular-avatar.fit-preview")]
 [assembly: InternalsVisibleTo("nadena.dev.modular-avatar.tests")]
 [assembly: InternalsVisibleTo("nadena.dev.modular-avatar.tests.vrchat")]
+[assembly: InternalsVisibleTo("nadena.dev.modular-avatar.tests.inspector.vrchat.nativeft")]

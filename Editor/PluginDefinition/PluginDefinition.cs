@@ -77,6 +77,9 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
                     seq.Run(FixupAbsolutePlayAudioPass.Instance);
                     seq.Run(MMDRelayEarlyPass.Instance);
                     seq.Run(RenameParametersPluginPass.Instance);
+#if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
+                    seq.Run(NativeFacialTrackingConfigurationPass.Instance);
+#endif
                     seq.Run(ParameterAssignerPass.Instance);
                     seq.Run(RemoveLayerPass.Instance);
 #endif
@@ -124,6 +127,10 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
 
 
                     seq.Run(ReplaceObjectPluginPass.Instance);
+
+#if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
+                    seq.Run(NativeFacialTrackingMeshDedupPass.Instance);
+#endif
 
 #if MA_VRCSDK3_AVATARS
                     seq.Run(BlendshapeSyncAnimationPluginPass.Instance);
