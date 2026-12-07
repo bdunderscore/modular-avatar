@@ -268,7 +268,7 @@ jobs:
           hub-version: '3.19.5'
           allow-security-alert: true
           
-      - uses: buildalon/activate-unity-license@38058846eff1bd04b5b2a5a05239d61be2af2352 # v3.0.3
+      - uses: buildalon/activate-unity-license@bb8b70683e26c18170b7866f933af35c306b6253 # v3.0.4
         if: needs.changed-files.outputs.run-unity == 'true'
         with:
           license: 'Personal' # Choose license type to use [ Personal, Professional, Floating ]
