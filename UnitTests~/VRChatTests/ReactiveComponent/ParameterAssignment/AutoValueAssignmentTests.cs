@@ -497,6 +497,41 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
         }
 
 
+        [TestCase(false, 0f)]
+        [TestCase(false, 0.5f)]
+        [TestCase(false, 0f, 1f)]
+        [TestCase(true, 1f)]
+        public void ManualMenusPreserveImplicitMAParameterDefault(bool isDefault, params float[] values)
+        {
+            const string parameterName = "outfit";
+            var root = CreateRoot("root");
+            var parameterHost = CreateChild(root, "parameter host");
+            parameterHost.AddComponent<ModularAvatarParameters>().parameters = new()
+            {
+                new ParameterConfig { nameOrPrefix = parameterName, syncType = ParameterSyncType.Float },
+            };
+
+            foreach (var value in values)
+            {
+                var menu = CreateChild(parameterHost, "manual");
+                var menuItem = menu.AddComponent<ModularAvatarMenuItem>();
+                menuItem.Control = new VRCExpressionsMenu.Control
+                {
+                    type = VRCExpressionsMenu.Control.ControlType.Toggle,
+                    value = value,
+                    parameter = new VRCExpressionsMenu.Control.Parameter { name = parameterName },
+                };
+                menuItem.isDefault = isDefault;
+                menu.AddComponent<ModularAvatarMenuInstaller>();
+            }
+
+            AvatarProcessor.ProcessAvatar(root);
+
+            var parameter = root.GetComponent<VRCAvatarDescriptor>().expressionParameters.parameters
+                .Single(p => p.name == parameterName);
+            Assert.AreEqual(0, parameter.defaultValue);
+        }
+
         [TestCase(ParameterSyncType.Bool, VRCExpressionParameters.ValueType.Bool, 0)]
         [TestCase(ParameterSyncType.Float, VRCExpressionParameters.ValueType.Float, 0)]
         [TestCase(ParameterSyncType.Int, VRCExpressionParameters.ValueType.Int, 2)]
