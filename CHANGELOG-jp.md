@@ -12,6 +12,7 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 - [#2252] VRChat のネイティブフェイストラッキングシステムを設定できる `MA Native Facial Tracking` を追加しました
 
 ### Fixed
+- [#2257] 同じパラメーターを参照する `MA Menu Item` がすべて手動で値を設定している場合に、`MA Parameters` の初期値が変わる問題を修正しました。
 
 ### Changed
 

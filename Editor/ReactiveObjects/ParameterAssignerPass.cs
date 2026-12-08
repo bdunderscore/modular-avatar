@@ -155,9 +155,10 @@ namespace nadena.dev.modular_avatar.core.editor
                     allocatedDefaultForSelectedAutomatic = list.Any(m => m.automaticValue && m.isDefault);
                 }
 
-                if ((parameterWasInsertedWithoutDefault || allocatedDefaultForSelectedAutomatic)
-                    && p != null
-                    && !Mathf.Approximately(p.defaultValue, defaultValue.GetValueOrDefault()))
+                if (p != null
+                    && !Mathf.Approximately(p.defaultValue, defaultValue.GetValueOrDefault())
+                    && (allocatedDefaultForSelectedAutomatic
+                        || (parameterWasInsertedWithoutDefault && list.Any(m => m.automaticValue))))
                 {
                     existingParameterDefaultUpdates ??= new Dictionary<string, float>();
                     existingParameterDefaultUpdates[paramName] = defaultValue.GetValueOrDefault();
