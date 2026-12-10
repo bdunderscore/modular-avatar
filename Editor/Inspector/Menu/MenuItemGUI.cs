@@ -8,6 +8,7 @@ using System.Linq;
 using System.Runtime.Serialization;
 using nadena.dev.modular_avatar.core.menu;
 using nadena.dev.ndmf;
+using nadena.dev.ndmf.preview;
 using UnityEditor;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
@@ -582,12 +583,24 @@ namespace nadena.dev.modular_avatar.core.editor
             if (knownParameter != null && knownParameter.Source is ModularAvatarMenuItem)
                 isDefaultByKnownParam = null;
 
-            if (_prop_automaticValue?.boolValue == true) isDefaultByKnownParam = null;
+            var hasConfiguredBool = false;
+            if (_prop_automaticValue?.boolValue == true)
+            {
+                isDefaultByKnownParam = null;
+                if (!_prop_automaticValue.hasMultipleDifferentValues && !_parameterName.hasMultipleDifferentValues &&
+                    _obj.targetObject is ModularAvatarMenuItem item &&
+                    MenuItemPreviewCondition.GetAmbientParameter(ComputeContext.NullContext, item.gameObject, paramName)
+                        is { Type: ParameterSyncType.Bool, DefaultValue: var defaultValue })
+                {
+                    hasConfiguredBool = true;
+                    isDefaultByKnownParam = defaultValue != 0;
+                }
+            }
 
             Object controller = knownParameter?.Source;
 
-            // Saved and Synced are controlled by the parameter source. In Auto mode, Is Default
-            // instead selects which value to allocate, so it remains editable for external parameters.
+            // Saved and Synced are controlled by the parameter source. Automatic menu items can select
+            // their own default unless a Bool parameter already defines it.
             var controllerIsElsewhere = externalSource || _parameterSourceNotDetermined;
 
             using (new EditorGUI.DisabledScope(
@@ -597,7 +610,7 @@ namespace nadena.dev.modular_avatar.core.editor
                 // If we have multiple menu items selected, it probably doesn't make sense to make them all default.
                 // But, we do want to see if _any_ are default.
                 var anyIsDefault = _prop_isDefault.hasMultipleDifferentValues || _prop_isDefault.boolValue;
-                var mixedIsDefault = multipleSelections && anyIsDefault;
+                var mixedIsDefault = !hasConfiguredBool && multipleSelections && anyIsDefault;
 
                 var allAreAutoParams = !_parameterName.hasMultipleDifferentValues &&
                                        string.IsNullOrWhiteSpace(_parameterName.stringValue);
