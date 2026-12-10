@@ -13,7 +13,7 @@ namespace nadena.dev.modular_avatar.test.MenuItem
 {
     public class MenuItemDefaultOverrideWarningTests : TestBase
     {
-        [TestCase(ParameterSyncType.Bool, 0, true, true)]
+        [TestCase(ParameterSyncType.Bool, 0, true, false)]
         [TestCase(ParameterSyncType.Float, 0, true, true)]
         [TestCase(ParameterSyncType.Int, 0, true, false)]
         [TestCase(ParameterSyncType.Int, 0, false, false)]
@@ -21,7 +21,7 @@ namespace nadena.dev.modular_avatar.test.MenuItem
         [TestCase(ParameterSyncType.Float, 0, false, false)]
         [TestCase(ParameterSyncType.Bool, 1, true, false)]
         [TestCase(ParameterSyncType.Float, 1, true, false)]
-        [TestCase(ParameterSyncType.Bool, 1, false, true)]
+        [TestCase(ParameterSyncType.Bool, 1, false, false)]
         [TestCase(ParameterSyncType.Float, 1, false, true)]
         [TestCase(ParameterSyncType.Int, 1, false, false)]
         public void ConfiguredDefaultsRespectMinimalWarningPredicate(
@@ -56,20 +56,30 @@ namespace nadena.dev.modular_avatar.test.MenuItem
         public void ManualTargetDoesNotWarn()
         {
             var root = CreateRoot("root");
-            AddParameter(root, "outfit", ParameterSyncType.Bool, 0, explicitDefault: true);
+            AddParameter(root, "outfit", ParameterSyncType.Float, 0, explicitDefault: true);
             var item = AddItem(root, "outfit", automatic: false, selected: true, value: 1);
 
             Assert.IsFalse(MenuItemDefaultOverrideWarning.GetOverride(item).HasValue);
         }
 
-        [TestCase(ParameterSyncType.Bool)]
-        [TestCase(ParameterSyncType.Float)]
-        public void MultipleMatchingItemsDoNotWarn(ParameterSyncType type)
+        [Test]
+        public void MultipleMatchingItemsDoNotWarn()
         {
             var root = CreateRoot("root");
-            AddParameter(root, "outfit", type, 0, explicitDefault: true);
+            AddParameter(root, "outfit", ParameterSyncType.Float, 0, explicitDefault: true);
             AddItem(root, "outfit", automatic: false, selected: false, value: 0);
             var item = AddItem(root, "outfit", automatic: true, selected: true);
+
+            Assert.IsFalse(MenuItemDefaultOverrideWarning.GetOverride(item).HasValue);
+        }
+
+        [TestCase(0f, true)]
+        [TestCase(-0.25f, false)]
+        public void BoolExpressionAssetDoesNotWarn(float configuredDefault, bool selected)
+        {
+            var root = CreateRoot("root");
+            SetExpressionParameter(root, "outfit", VRCExpressionParameters.ValueType.Bool, configuredDefault);
+            var item = AddItem(root, "outfit", automatic: true, selected: selected);
 
             Assert.IsFalse(MenuItemDefaultOverrideWarning.GetOverride(item).HasValue);
         }
@@ -85,8 +95,8 @@ namespace nadena.dev.modular_avatar.test.MenuItem
         )
         {
             var root = CreateRoot("root");
-            SetExpressionParameter(root, "outfit", VRCExpressionParameters.ValueType.Bool, expressionDefault);
-            AddParameter(root, "outfit", ParameterSyncType.Bool, 1 - expressionDefault, explicitDefault: true);
+            SetExpressionParameter(root, "outfit", VRCExpressionParameters.ValueType.Float, expressionDefault);
+            AddParameter(root, "outfit", ParameterSyncType.Float, 1 - expressionDefault, explicitDefault: true);
             var item = AddItem(root, "outfit", automatic: true, selected: selected);
 
             Assert.That(MenuItemDefaultOverrideWarning.GetOverride(item).HasValue, Is.EqualTo(expectedWarning));
@@ -98,15 +108,14 @@ namespace nadena.dev.modular_avatar.test.MenuItem
 
         [TestCase(true)]
         [TestCase(false)]
-        public void ImplicitParameterWithoutExpressionDeclarationDoesNotWarn(bool selected)
+        public void ParameterWithoutConfiguredDefaultDoesNotWarn(bool selected)
         {
             var root = CreateRoot("root");
-            AddParameter(root, "outfit", ParameterSyncType.Bool, 0, explicitDefault: false);
+            AddParameter(root, "outfit", ParameterSyncType.Float, 0, explicitDefault: false);
             var item = AddItem(root, "outfit", automatic: true, selected: selected);
 
             Assert.IsFalse(MenuItemDefaultOverrideWarning.GetOverride(item).HasValue);
         }
-
 
         [Test]
         public void GeneratedParameterWithoutDeclarationDoesNotWarn()
@@ -121,8 +130,8 @@ namespace nadena.dev.modular_avatar.test.MenuItem
         public void ResolvesRemappedParameterBeforeLookingUpDefault()
         {
             var root = CreateRoot("root");
-            SetExpressionParameter(root, "outfit", VRCExpressionParameters.ValueType.Bool, 0);
-            var parameters = AddParameter(root, "source", ParameterSyncType.Bool, 0, explicitDefault: false,
+            SetExpressionParameter(root, "outfit", VRCExpressionParameters.ValueType.Float, 0);
+            var parameters = AddParameter(root, "source", ParameterSyncType.Float, 0, explicitDefault: false,
                 remapTo: "outfit");
             var item = AddItem(parameters.gameObject, "source", automatic: true, selected: true);
 
@@ -133,8 +142,8 @@ namespace nadena.dev.modular_avatar.test.MenuItem
         public void InternalParameterDoesNotUseSameNamedOriginalExpressionParameter()
         {
             var root = CreateRoot("root");
-            SetExpressionParameter(root, "internal", VRCExpressionParameters.ValueType.Bool, 0);
-            var parameters = AddParameter(root, "internal", ParameterSyncType.Bool, 0, explicitDefault: false,
+            SetExpressionParameter(root, "internal", VRCExpressionParameters.ValueType.Float, 0);
+            var parameters = AddParameter(root, "internal", ParameterSyncType.Float, 0, explicitDefault: false,
                 internalParameter: true);
             var item = AddItem(parameters.gameObject, "internal", automatic: true, selected: true);
 
@@ -145,8 +154,8 @@ namespace nadena.dev.modular_avatar.test.MenuItem
         public void FirstMergedConfiguredDefaultWins()
         {
             var root = CreateRoot("root");
-            AddParameter(root, "outfit", ParameterSyncType.Bool, 0, explicitDefault: true);
-            AddParameter(root, "outfit", ParameterSyncType.Bool, 1, explicitDefault: true);
+            AddParameter(root, "outfit", ParameterSyncType.Float, 0, explicitDefault: true);
+            AddParameter(root, "outfit", ParameterSyncType.Float, 1, explicitDefault: true);
             var item = AddItem(root, "outfit", automatic: true, selected: true);
 
             AssertWarning(item, "outfit", 0, 1);
@@ -166,7 +175,7 @@ namespace nadena.dev.modular_avatar.test.MenuItem
             });
             var child = new GameObject("child");
             child.transform.SetParent(root.transform);
-            AddParameter(child, "outfit", ParameterSyncType.Bool, 0, explicitDefault: false);
+            AddParameter(child, "outfit", ParameterSyncType.Float, 0, explicitDefault: false);
             var item = AddItem(root, "outfit", automatic: true, selected: true);
 
             AssertWarning(item, "outfit", 0, 1);
@@ -176,7 +185,7 @@ namespace nadena.dev.modular_avatar.test.MenuItem
         public void ItemWithoutAvatarDoesNotWarn()
         {
             var root = TrackObject(new GameObject("root"));
-            AddParameter(root, "outfit", ParameterSyncType.Bool, 0, explicitDefault: true);
+            AddParameter(root, "outfit", ParameterSyncType.Float, 0, explicitDefault: true);
             var item = AddItem(root, "outfit", automatic: true, selected: true);
 
             Assert.IsFalse(MenuItemDefaultOverrideWarning.GetOverride(item).HasValue);
