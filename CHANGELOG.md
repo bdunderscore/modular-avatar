@@ -11,10 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- [#2252] Added `MA Native Facial Tracking`, which allows for configuring the VRChat native facial tracking system
 
 ### Fixed
-- [#2257] Fixed manual-value `MA Menu Item` controls changing an `MA Parameters` default when no control for the parameter uses Auto Value.
 
 ### Changed
 
@@ -23,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 ### Deprecated
+
+## [1.19.5] - [2026-12-10]
+
+### Added
+- [#2252] Added `MA Native Facial Tracking`, which allows for configuring the VRChat native facial tracking system
+
+### Fixed
+- [#2257] Fixed manual-value `MA Menu Item` controls changing an `MA Parameters` default when no control for the parameter uses Auto Value.
 
 ## [1.19.3] - [2026-12-02]
 
