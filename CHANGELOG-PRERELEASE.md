@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.19.5] - [2026-12-10]
 
 ### Fixed
-- [#XXXX] Reverted some `MA Menu Item` behavior to its pre-1.19.x state.
+- [#2259] Reverted some `MA Menu Item` behavior to its pre-1.19.x state.
   - `MA Menu Item`s which are bound to parameters defined in another `MA Parameters` component or `Expression Parameters`
      asset, where that parameter is a boolean parameter, will ignore their Is Default, set a menu item value of 1, and
      use the MA Parameters default value. This roughly matches 1.18.x behavior.

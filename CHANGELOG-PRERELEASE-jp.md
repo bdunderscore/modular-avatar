@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.19.5] - [2026-12-10]
 
 ### Changed
-- [#XXXX] `MA Menu Item` の一部の挙動を 1.19.x より前の仕様に戻しました。
+- [#2259] `MA Menu Item` の一部の挙動を 1.19.x より前の仕様に戻しました。
   - `MA Parameters` コンポーネントまたは `Expression Parameters` アセットで定義された Bool パラメーターを参照し、
     値を自動設定にしている場合、メニュー項目の値は `1` になります。「初期設定にする」の設定は使わず、パラメーター側
     の初期値に従います。これは 1.18.x とほぼ同じ挙動です。
