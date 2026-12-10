@@ -18,7 +18,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
     public class AutoValueAssignmentTests : TestBase
     {
         [Test]
-        public void AutoValueWithMAParameters(
+        public void AutomaticBoolUsesMAParameterDefaultForMenuAndReactiveInitialState(
+            [Values(0f, 1f)] float defaultValue,
             [Values(true, false)] bool isDefault
         )
         {
@@ -30,7 +31,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             {
                 new ParameterConfig()
                 {
-                    defaultValue = 1.0f,
+                    defaultValue = defaultValue,
                     hasExplicitDefaultValue = true,
                     nameOrPrefix = "foo",
                     syncType = ParameterSyncType.Bool
@@ -44,18 +45,29 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
                 {
                     name = "foo"
                 },
-                name = "x"
+                name = "x",
+                type = VRCExpressionsMenu.Control.ControlType.Toggle
             };
             mami.automaticValue = true;
             mami.isDefault = isDefault;
     
             child.AddComponent<ModularAvatarMenuInstaller>();
+
+            var target = CreateChild(root, "target");
+            target.AddComponent<MeshRenderer>();
+            child.AddComponent<ModularAvatarObjectToggle>().Objects.Add(new ToggledObject
+            {
+                Active = false,
+                Object = new AvatarObjectReference(target)
+            });
     
             AvatarProcessor.ProcessAvatar(root);
             var descriptor = root.GetComponent<VRCAvatarDescriptor>();
             var menu = descriptor.expressionsMenu.controls.First(c => c.name == "child");
             Assert.AreEqual(1, menu.value);
-            Assert.AreEqual(isDefault ? 1 : 0, descriptor.expressionParameters.parameters.Single(p => p.name == "foo").defaultValue);
+            Assert.AreEqual(defaultValue, descriptor.expressionParameters.parameters.Single(p => p.name == "foo").defaultValue);
+            Assert.AreEqual(defaultValue != 0, mami.isDefault);
+            Assert.AreEqual(defaultValue == 0, target.activeSelf);
         }
     
         public enum ChildType
@@ -206,10 +218,11 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             
         }
 
-        [TestCase(VRCExpressionParameters.ValueType.Bool, 0, true, 1, 1)]
+        [TestCase(VRCExpressionParameters.ValueType.Bool, 0, true, 1, 0)]
         [TestCase(VRCExpressionParameters.ValueType.Bool, 0, false, 1, 0)]
         [TestCase(VRCExpressionParameters.ValueType.Bool, 1, true, 1, 1)]
-        [TestCase(VRCExpressionParameters.ValueType.Bool, 1, false, 1, 0)]
+        [TestCase(VRCExpressionParameters.ValueType.Bool, 1, false, 1, 1)]
+        [TestCase(VRCExpressionParameters.ValueType.Bool, -0.25f, false, 1, -0.25f)]
         [TestCase(VRCExpressionParameters.ValueType.Float, 0, true, 1, 1)]
         [TestCase(VRCExpressionParameters.ValueType.Float, 0, false, 1, 0)]
         [TestCase(VRCExpressionParameters.ValueType.Float, 1, true, 1, 1)]
@@ -256,16 +269,17 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             new ParameterAssignerPass().TestExecute(context);
 
             Assert.AreEqual(expectedControlValue, menuItem.Control.value);
-            Assert.AreEqual(isDefault, menuItem.isDefault);
+            Assert.AreEqual(valueType == VRCExpressionParameters.ValueType.Bool ? defaultValue != 0 : isDefault,
+                menuItem.isDefault);
             var declaredParameter = descriptor.expressionParameters.parameters.Single();
             Assert.AreEqual(valueType, declaredParameter.valueType);
             Assert.AreEqual(expectedParameterDefault, declaredParameter.defaultValue);
         }
 
-        [TestCase(VRCExpressionParameters.ValueType.Bool, 0, true, 0, 1, 0)]
-        [TestCase(VRCExpressionParameters.ValueType.Bool, 0, false, 0, 1, 0)]
-        [TestCase(VRCExpressionParameters.ValueType.Bool, 1, true, 1, 0, 1)]
-        [TestCase(VRCExpressionParameters.ValueType.Bool, 1, false, 1, 0, 1)]
+        [TestCase(VRCExpressionParameters.ValueType.Bool, 0, true, 1, 1, 0)]
+        [TestCase(VRCExpressionParameters.ValueType.Bool, 0, false, 1, 1, 0)]
+        [TestCase(VRCExpressionParameters.ValueType.Bool, 1, true, 1, 1, 1)]
+        [TestCase(VRCExpressionParameters.ValueType.Bool, 1, false, 1, 1, 1)]
         [TestCase(VRCExpressionParameters.ValueType.Float, 0, true, 0, 1, 0)]
         [TestCase(VRCExpressionParameters.ValueType.Float, 0, false, 0, 1, 0)]
         [TestCase(VRCExpressionParameters.ValueType.Float, 1, true, 1, 0, 1)]
@@ -317,17 +331,22 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             var context = new nadena.dev.ndmf.BuildContext(root, null);
             new ParameterAssignerPass().TestExecute(context);
 
+            var isBool = valueType == VRCExpressionParameters.ValueType.Bool;
             Assert.AreEqual(expectedSelectedValue, selectedMenuItem.Control.value);
-            Assert.IsTrue(selectedMenuItem.isDefault);
+            Assert.AreEqual(!isBool || defaultValue != 0, selectedMenuItem.isDefault);
             Assert.AreEqual(expectedUnselectedValue, unselectedMenuItem.Control.value);
-            Assert.IsFalse(unselectedMenuItem.isDefault);
+            Assert.AreEqual(isBool && defaultValue != 0, unselectedMenuItem.isDefault);
             var declaredParameter = descriptor.expressionParameters.parameters.Single();
             Assert.AreEqual(valueType, declaredParameter.valueType);
             Assert.AreEqual(expectedParameterDefault, declaredParameter.defaultValue);
         }
 
-        [Test]
-        public void AutomaticValueUpdatesPersistentExpressionParameterDefaultWithoutMutatingSource()
+        [TestCase(VRCExpressionParameters.ValueType.Bool, 0)]
+        [TestCase(VRCExpressionParameters.ValueType.Float, 1)]
+        public void AutomaticSelectionDoesNotChangePersistentSourceParameter(
+            VRCExpressionParameters.ValueType valueType,
+            float expectedDefault
+        )
         {
             const string assetFolder = "Assets/ZZZ_Temp";
             const string assetPath = assetFolder + "/ExpressionParameters.asset";
@@ -341,7 +360,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
                     new VRCExpressionParameters.Parameter
                     {
                         name = "outfit",
-                        valueType = VRCExpressionParameters.ValueType.Bool,
+                        valueType = valueType,
                         defaultValue = 0,
                         saved = true,
                         networkSynced = true
@@ -369,11 +388,12 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
 
                 Assert.AreEqual(0, source.parameters.Single().defaultValue);
                 Assert.AreEqual(1, menuItem.Control.value);
+                Assert.AreEqual(expectedDefault != 0, menuItem.isDefault);
 
                 var processedParameter = descriptor.expressionParameters.parameters.Single();
                 Assert.AreEqual("outfit", processedParameter.name);
-                Assert.AreEqual(VRCExpressionParameters.ValueType.Bool, processedParameter.valueType);
-                Assert.AreEqual(1, processedParameter.defaultValue);
+                Assert.AreEqual(valueType, processedParameter.valueType);
+                Assert.AreEqual(expectedDefault, processedParameter.defaultValue);
                 Assert.IsTrue(processedParameter.saved);
                 Assert.IsTrue(processedParameter.networkSynced);
             }
@@ -433,7 +453,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
         [TestCase(VRCExpressionParameters.ValueType.Int, false)]
         [TestCase(VRCExpressionParameters.ValueType.Float, true)]
         [TestCase(VRCExpressionParameters.ValueType.Float, false)]
-        public void SharedExternalParameterDefaultFollowsAutomaticSelection(
+        public void SharedExternalParameterDefaultFollowsAutomaticSelectionExceptForBool(
             VRCExpressionParameters.ValueType valueType,
             bool automaticMenuFirst
         )
@@ -484,11 +504,12 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
                 TrackObject(descriptor.expressionParameters);
 
                 Assert.AreEqual(0, source.parameters.Single().defaultValue);
+                var isBool = valueType == VRCExpressionParameters.ValueType.Bool;
                 Assert.AreEqual(1, automaticMenuItem.Control.value);
-                Assert.IsTrue(automaticMenuItem.isDefault);
+                Assert.AreEqual(!isBool, automaticMenuItem.isDefault);
                 Assert.AreEqual(0, manualMenuItem.Control.value);
-                Assert.IsFalse(manualMenuItem.isDefault);
-                Assert.AreEqual(1, descriptor.expressionParameters.parameters.Single().defaultValue);
+                Assert.AreEqual(isBool, manualMenuItem.isDefault);
+                Assert.AreEqual(isBool ? 0 : 1, descriptor.expressionParameters.parameters.Single().defaultValue);
             }
             finally
             {
@@ -532,26 +553,27 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             Assert.AreEqual(0, parameter.defaultValue);
         }
 
-        [TestCase(ParameterSyncType.Bool, VRCExpressionParameters.ValueType.Bool, 0)]
-        [TestCase(ParameterSyncType.Float, VRCExpressionParameters.ValueType.Float, 0)]
-        [TestCase(ParameterSyncType.Int, VRCExpressionParameters.ValueType.Int, 2)]
-        public void ImplicitMAParameterDefaultTracksSelectedManualMenuValue(
+        [TestCase(ParameterSyncType.Bool, VRCExpressionParameters.ValueType.Bool, 1, 0)]
+        [TestCase(ParameterSyncType.Float, VRCExpressionParameters.ValueType.Float, 0, 1)]
+        [TestCase(ParameterSyncType.Int, VRCExpressionParameters.ValueType.Int, 2, 1)]
+        public void ImplicitMAParameterDefaultTracksSelectedManualMenuValueExceptForBool(
             ParameterSyncType syncType,
             VRCExpressionParameters.ValueType expectedValueType,
-            float expectedAutomaticValue
+            float expectedAutomaticValue,
+            float expectedParameterDefault
         )
         {
             var result = ProcessSharedParameterMenus(syncType, parameterAlreadyExists: false, explicitDefault: null);
 
             Assert.AreEqual(1, result.ManualMenu.Control.value);
-            Assert.IsTrue(result.ManualMenu.isDefault);
+            Assert.AreEqual(syncType != ParameterSyncType.Bool, result.ManualMenu.isDefault);
             Assert.AreEqual(expectedAutomaticValue, result.AutomaticMenu.Control.value);
             Assert.IsFalse(result.AutomaticMenu.isDefault);
             Assert.AreEqual(expectedValueType, result.Parameter.valueType);
-            Assert.AreEqual(1, result.Parameter.defaultValue);
+            Assert.AreEqual(expectedParameterDefault, result.Parameter.defaultValue);
         }
 
-        [TestCase(ParameterSyncType.Bool, VRCExpressionParameters.ValueType.Bool, 0)]
+        [TestCase(ParameterSyncType.Bool, VRCExpressionParameters.ValueType.Bool, 1)]
         [TestCase(ParameterSyncType.Float, VRCExpressionParameters.ValueType.Float, 0)]
         [TestCase(ParameterSyncType.Int, VRCExpressionParameters.ValueType.Int, 2)]
         public void ExistingExpressionParameterDefaultIsNotOverriddenBySelectedManualMenuValue(
@@ -607,7 +629,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
 
                 Assert.AreEqual(0, source.parameters.Single().defaultValue);
                 Assert.AreEqual(1, manualMenu.Control.value);
-                Assert.AreEqual(0, automaticMenu.Control.value);
+                Assert.AreEqual(1, automaticMenu.Control.value);
+                Assert.IsFalse(automaticMenu.isDefault);
                 Assert.AreEqual(0, descriptor.expressionParameters.parameters.Single().defaultValue);
             }
             finally
@@ -616,7 +639,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             }
         }
 
-        [TestCase(ParameterSyncType.Bool, VRCExpressionParameters.ValueType.Bool, 0)]
+        [TestCase(ParameterSyncType.Bool, VRCExpressionParameters.ValueType.Bool, 1)]
         [TestCase(ParameterSyncType.Float, VRCExpressionParameters.ValueType.Float, 0)]
         [TestCase(ParameterSyncType.Int, VRCExpressionParameters.ValueType.Int, 2)]
         public void ExplicitZeroMAParameterDefaultIsNotOverriddenBySelectedManualMenuValue(
@@ -634,7 +657,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
         }
 
         [Test]
-        public void ImplicitInternalMAParameterDefaultTracksSelectedManualMenuValueAfterRemapping()
+        public void ImplicitInternalBoolKeepsZeroDefaultAfterRemapping()
         {
             var root = CreateRoot("root");
             var parameterHost = CreateChild(root, "parameter host");
@@ -655,8 +678,10 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             Assert.AreNotEqual("outfit", assignedName);
             Assert.AreEqual(assignedName, automaticMenu.Control.parameter.name);
             Assert.AreEqual(1, manualMenu.Control.value);
-            Assert.AreEqual(0, automaticMenu.Control.value);
-            Assert.AreEqual(1, root.GetComponent<VRCAvatarDescriptor>().expressionParameters.parameters
+            Assert.IsFalse(manualMenu.isDefault);
+            Assert.AreEqual(1, automaticMenu.Control.value);
+            Assert.IsFalse(automaticMenu.isDefault);
+            Assert.AreEqual(0, root.GetComponent<VRCAvatarDescriptor>().expressionParameters.parameters
                 .Single(p => p.name == assignedName).defaultValue);
         }
 

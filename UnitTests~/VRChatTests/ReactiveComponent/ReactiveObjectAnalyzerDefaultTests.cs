@@ -135,18 +135,49 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
 
         [TestCase(false, 1f)]
         [TestCase(true, 0f)]
-        public void AutoMenuActionInitialState_UsesDefaultSelectionDespiteProviderAndStaleValue(
+        public void AutomaticFloatMenuActionInitialState_UsesDefaultSelectionDespiteProviderAndStaleValue(
             bool isDefault,
             float staleControlValue
         )
         {
             var root = CreateAvatarWithoutOutfitDefault();
-            AddParameterProvider(root, "outfit", isDefault ? 1 - staleControlValue : staleControlValue);
+            AddParameterProvider(root, "outfit", isDefault ? 1 - staleControlValue : staleControlValue,
+                ParameterSyncType.Float);
             var target = CreateChild(root, "target");
             CreateMenuControlledToggle(root, target, staleControlValue, isDefault,
                 automaticValue: true, inverted: false);
 
             AssertInitialAction(AnalyzeForPreview(root), target, isDefault);
+        }
+
+        [TestCase(0f, 0f, true, false)]
+        [TestCase(1f, 2f, false, true)]
+        [TestCase(-0.25f, 0f, false, true)]
+        public void AutomaticBoolMenuActionInitialState_UsesExpressionAssetDefault(
+            float expressionDefault, float staleControlValue, bool isDefault, bool expectedActive)
+        {
+            var root = CreateAvatarWithExternalBoolDefault(expressionDefault);
+            var target = CreateChild(root, "target");
+            CreateMenuControlledToggle(root, target, staleControlValue, isDefault,
+                automaticValue: true, inverted: false);
+
+            AssertAutomaticBoolPreview(AnalyzeForPreview(root), target, "outfit", expectedActive);
+        }
+
+        [TestCase(0f, true, true, false)]
+        [TestCase(3f, true, false, true)]
+        [TestCase(0f, false, true, false)]
+        public void AutomaticBoolMenuActionInitialState_UsesLocalRemappedProvider(
+            float configuredDefault, bool explicitDefault, bool isDefault, bool expectedActive)
+        {
+            var root = CreateAvatarWithoutOutfitDefault();
+            var scope = CreateChild(root, "parameter scope");
+            AddRemappedParameterProvider(scope, "outfit", "local_outfit", configuredDefault, explicitDefault);
+            var target = CreateChild(root, "target");
+            CreateMenuControlledToggle(scope, target, controlValue: 0, isDefault: isDefault,
+                automaticValue: true, inverted: false);
+
+            AssertAutomaticBoolPreview(AnalyzeForPreview(root), target, "local_outfit", expectedActive);
         }
 
         [Test]
@@ -318,12 +349,12 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             var root = CreateAvatarWithoutOutfitDefault();
             AddParameterProvider(root, "outfit", 0);
             var target = CreateChild(root, "target");
-            var controller = CreateMenuControlledToggle(root, target, controlValue: 1, isDefault: true,
+            var controller = CreateMenuControlledToggle(root, target, controlValue: 0, isDefault: true,
                 automaticValue: false, inverted: false);
             var context = new ComputeContext("automatic menu value invalidation");
             try
             {
-                AssertInitialAction(ReactiveObjectAnalyzer.CachedAnalyze(context, root), target, expected: false);
+                AssertInitialAction(ReactiveObjectAnalyzer.CachedAnalyze(context, root), target, expected: true);
 
                 var serializedMenuItem = new SerializedObject(controller.GetComponent<ModularAvatarMenuItem>());
                 serializedMenuItem.FindProperty("automaticValue").boolValue = true;
@@ -341,8 +372,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 var refreshedContext = new ComputeContext("refreshed automatic menu value invalidation");
                 try
                 {
-                    AssertInitialAction(ReactiveObjectAnalyzer.CachedAnalyze(refreshedContext, root), target,
-                        expected: true);
+                    AssertAutomaticBoolPreview(ReactiveObjectAnalyzer.CachedAnalyze(refreshedContext, root), target,
+                        "outfit", expectedActive: false);
                 }
                 finally
                 {
@@ -532,7 +563,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             return controller;
         }
 
-        private static ModularAvatarParameters AddParameterProvider(GameObject obj, string parameter, float defaultValue)
+        private static ModularAvatarParameters AddParameterProvider(
+            GameObject obj, string parameter, float defaultValue, ParameterSyncType syncType = ParameterSyncType.Bool)
         {
             var provider = obj.AddComponent<ModularAvatarParameters>();
             provider.parameters = new List<ParameterConfig>
@@ -540,7 +572,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 new()
                 {
                     nameOrPrefix = parameter,
-                    syncType = ParameterSyncType.Bool,
+                    syncType = syncType,
                     defaultValue = defaultValue,
                     hasExplicitDefaultValue = true
                 }
@@ -552,7 +584,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             GameObject obj,
             string parameter,
             string effectiveParameter,
-            float defaultValue
+            float defaultValue,
+            bool explicitDefault = true
         )
         {
             var provider = obj.AddComponent<ModularAvatarParameters>();
@@ -564,9 +597,22 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                     remapTo = effectiveParameter,
                     syncType = ParameterSyncType.Bool,
                     defaultValue = defaultValue,
-                    hasExplicitDefaultValue = true
+                    hasExplicitDefaultValue = explicitDefault
                 }
             };
+        }
+
+        private static void AssertAutomaticBoolPreview(
+            ReactiveObjectAnalyzer.AnalysisResult analysis, GameObject target, string parameter, bool expectedActive)
+        {
+            var rule = analysis.Shapes[new ObjectActiveTarget(target)].actionGroups.Single();
+            var condition = rule.ControllingConditions.Single(c => c.Parameter == parameter);
+            Assert.That(condition.IsConstant, Is.False);
+            Assert.That(1f, Is.GreaterThan(condition.ParameterValueLo).And.LessThan(condition.ParameterValueHi));
+            Assert.That(0f, Is.LessThanOrEqualTo(condition.ParameterValueLo));
+            Assert.That(2f, Is.GreaterThanOrEqualTo(condition.ParameterValueHi));
+            Assert.That(condition.InitiallyActive, Is.EqualTo(expectedActive));
+            AssertInitialAction(analysis, target, expectedActive);
         }
 
         private static void AssertInitialAction(

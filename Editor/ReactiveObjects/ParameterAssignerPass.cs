@@ -69,7 +69,7 @@ namespace nadena.dev.modular_avatar.core.editor
                 .ToDictionary(p => p.name);
             Dictionary<string, VRCExpressionParameters.Parameter> newParameters = new();
             Dictionary<string, float>? existingParameterDefaultUpdates = null;
-            Dictionary<string, int> nextParamValue = new();
+            var configuredBoolParameters = new HashSet<string>();
 
             Dictionary<string, List<ModularAvatarMenuItem>> _mamiByParam = new();
             foreach (var mami in context.AvatarRootTransform.GetComponentsInChildren<ModularAvatarMenuItem>(true))
@@ -81,6 +81,16 @@ namespace nadena.dev.modular_avatar.core.editor
 
                     control.Parameter = mappings.Remap(mami, ParameterNamespace.Animator,
                         AUTOMATIC_PARAMETER_PREFIX + mami.gameObject.name);
+                }
+                else if (mami.automaticValue
+                         && declaredParams.TryGetValue(control.Parameter, out var declared)
+                         && declared.valueType == VRCExpressionParameters.ValueType.Bool)
+                {
+                    // A configured Bool has one activation value. The menu does not own its default.
+                    control.Value = 1;
+                    mami.isDefault = declared.defaultValue != 0;
+                    configuredBoolParameters.Add(declared.name);
+                    continue;
                 }
 
                 var paramName = control.Parameter;
@@ -129,12 +139,16 @@ namespace nadena.dev.modular_avatar.core.editor
                 HashSet<int> usedValues = new();
                 if (defaultValue.HasValue) usedValues.Add(defaultValue.Value);
 
+                var usesConfiguredBoolDefault = configuredBoolParameters.Contains(paramName);
                 foreach (var item in list)
                 {
                     if (!item.automaticValue)
                     {
                         usedValues.Add((int)item.PortableControl.Value);
-                        item.isDefault = defaultValue.HasValue && (int)item.PortableControl.Value == defaultValue;
+                        // A manual item sharing this Bool keeps its value, but cannot select another default.
+                        item.isDefault = usesConfiguredBoolDefault
+                            ? item.PortableControl.Value == (p!.defaultValue != 0 ? 1f : 0f)
+                            : defaultValue.HasValue && (int)item.PortableControl.Value == defaultValue;
                     }
                 }
 
@@ -250,7 +264,8 @@ namespace nadena.dev.modular_avatar.core.editor
                 {
                     foreach (var parameter in expParams.parameters)
                     {
-                        if (existingParameterDefaultUpdates.TryGetValue(parameter.name, out var defaultValue))
+                        if (!configuredBoolParameters.Contains(parameter.name) &&
+                            existingParameterDefaultUpdates.TryGetValue(parameter.name, out var defaultValue))
                         {
                             parameter.defaultValue = defaultValue;
                             existingParameterDefaultUpdates.Remove(parameter.name);
@@ -269,13 +284,16 @@ namespace nadena.dev.modular_avatar.core.editor
             ModularAvatarMenuItem? mami,
             Dictionary<string, float>? simulationInitialStates = null,
             IDictionary<string, ModularAvatarMenuItem?>? isDefaultOverrides = null,
-            bool? forceSimulation = null
+            bool? forceSimulation = null,
+            float? configuredBoolDefault = null
             )
         {
             var isSimulation = (simulationInitialStates != null || forceSimulation == true);
 
             var control = mami?.PortableControl;
             var paramName = control?.Parameter;
+            var value = configuredBoolDefault.HasValue ? 1f : control?.Value ?? 0;
+            var isDefault = configuredBoolDefault.HasValue ? configuredBoolDefault.Value != 0 : mami?.isDefault == true;
             if (mami != null && control != null && isSimulation && ShouldAssignParametersToMami(mami))
             {
                 var simulationParamName = control.Parameter;
@@ -285,14 +303,14 @@ namespace nadena.dev.modular_avatar.core.editor
 
                 if (simulationInitialStates != null)
                 {
-                    var isDefault = mami.isDefault;
+                    var simulationIsDefault = isDefault;
                     ModularAvatarMenuItem? target = null;
                     if (isDefaultOverrides?.TryGetValue(simulationParamName, out target) == true)
-                        isDefault = ReferenceEquals(mami, target);
+                        simulationIsDefault = ReferenceEquals(mami, target);
 
-                    if (isDefault)
+                    if (simulationIsDefault)
                     {
-                        simulationInitialStates[simulationParamName] = control.Value;
+                        simulationInitialStates[simulationParamName] = value;
                     }
                     else
                     {
@@ -312,9 +330,9 @@ namespace nadena.dev.modular_avatar.core.editor
                 // Note: This slightly odd-looking value is key to making the Auto checkbox work for editor previews;
                 // we basically force-disable any conditions for nonselected menu items and force-enable any for default
                 // menu items.
-                InitialValue = mami.isDefault ? control.Value : ControlCondition.UnselectedMenuItemInitialValue,
-                ParameterValueLo = control.Value - 0.005f,
-                ParameterValueHi = control.Value + 0.005f,
+                InitialValue = isDefault ? value : ControlCondition.UnselectedMenuItemInitialValue,
+                ParameterValueLo = value - 0.005f,
+                ParameterValueHi = value + 0.005f,
                 DebugReference = mami,
             };
         }
@@ -352,7 +370,8 @@ namespace nadena.dev.modular_avatar.core.editor
             ModularAvatarMenuItem? mami,
             Dictionary<string, float>? simulationInitialStates = null,
             IDictionary<string, ModularAvatarMenuItem?>? isDefaultOverrides = null,
-            bool? forceSimulation = null
+            bool? forceSimulation = null,
+            float? configuredBoolDefault = null
         )
         {
             return null;

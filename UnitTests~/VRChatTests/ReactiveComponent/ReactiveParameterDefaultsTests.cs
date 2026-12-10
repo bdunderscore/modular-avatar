@@ -18,15 +18,15 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
 {
     public class ReactiveParameterDefaultsTests : TestBase
     {
-        [TestCase(0, true, 1, 1)]
-        [TestCase(0, false, 1, 0)]
-        [TestCase(1, true, 1, 1)]
-        [TestCase(1, false, 1, 0)]
-        public void WhenAutoParameterPresent_BoolExpressionParameterDefaultTracksAutomaticSelection(
+        [TestCase(0f, true, false)]
+        [TestCase(0f, false, true)]
+        [TestCase(1f, true, false)]
+        [TestCase(1f, false, false)]
+        [TestCase(-0.25f, false, false)]
+        public void AutomaticBoolMenuUsesConfiguredExpressionDefault(
             float externalDefault,
             bool isDefault,
-            float expectedControlValue,
-            float expectedParameterDefault
+            bool addSelectedManualMenu
         )
         {
             var root = CreateRoot("root");
@@ -62,15 +62,36 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 Object = new AvatarObjectReference(mesh)
             });
 
+            if (addSelectedManualMenu)
+            {
+                var manual = CreateChild(root, "manual");
+                var manualItem = manual.AddComponent<ModularAvatarMenuItem>();
+                manualItem.automaticValue = false;
+                manualItem.isDefault = true;
+                manualItem.Control = new VRCExpressionsMenu.Control
+                {
+                    type = VRCExpressionsMenu.Control.ControlType.Toggle,
+                    parameter = new VRCExpressionsMenu.Control.Parameter { name = "outfit" },
+                    value = 1
+                };
+                var manualTarget = CreateChild(root, "manualTarget");
+                manual.AddComponent<ModularAvatarObjectToggle>().Objects.Add(new ToggledObject
+                {
+                    Active = false,
+                    Object = new AvatarObjectReference(manualTarget)
+                });
+            }
+
             AvatarProcessor.ProcessAvatar(root);
 
-            Assert.AreEqual(expectedControlValue, menuItem.Control.value);
-            Assert.AreEqual(isDefault, menuItem.isDefault);
-            Assert.AreEqual(expectedParameterDefault, descriptor.expressionParameters.parameters.Single().defaultValue);
+            Assert.AreEqual(1, menuItem.Control.value);
+            Assert.AreEqual(externalDefault != 0, menuItem.isDefault);
+            Assert.AreEqual(externalDefault, descriptor.expressionParameters.parameters.Single().defaultValue);
             var fx = FindController(root, VRCAvatarDescriptor.AnimLayerType.FX);
             var controller = (AnimatorController)fx.animatorController;
-            Assert.AreEqual(expectedParameterDefault, controller.parameters.Single(p => p.name == "outfit").defaultFloat);
-            Assert.AreEqual(!isDefault, mesh.activeSelf);
+            Assert.AreEqual(externalDefault != 0 ? 1 : 0,
+                controller.parameters.Single(p => p.name == "outfit").defaultFloat);
+            Assert.AreEqual(externalDefault == 0, mesh.activeSelf);
         }
 
         // repro of https://github.com/bdunderscore/modular-avatar/issues/2206

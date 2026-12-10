@@ -137,7 +137,15 @@ namespace nadena.dev.modular_avatar.core.editor
                         (c.PortableControl?.Parameter, c.PortableControl?.Type, c.PortableControl?.Value, c.isDefault,
                             c.automaticValue));
 
-                    var mami_condition = ParameterAssignerPass.AssignMenuItemParameter(mami, _simulationInitialStates);
+                    float? configuredBoolDefault = null;
+                    if (_context == null && menuState.automaticValue && menuState.Parameter is { } parameterName &&
+                        MenuItemPreviewCondition.GetAmbientParameter(_computeContext, mami.gameObject, parameterName)
+                            is { Type: ParameterSyncType.Bool, DefaultValue: var boolDefault })
+                    {
+                        configuredBoolDefault = boolDefault;
+                    }
+                    var mami_condition = ParameterAssignerPass.AssignMenuItemParameter(mami, _simulationInitialStates,
+                        configuredBoolDefault: configuredBoolDefault);
                     if (mami_condition != null && _context == null)
                     {
                         mami_condition.Parameter = ResolvePreviewParameterName(mami, mami_condition.Parameter);

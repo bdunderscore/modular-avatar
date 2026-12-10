@@ -37,6 +37,9 @@ namespace nadena.dev.modular_avatar.core.editor
 
             var targetName = GetEffectiveName(context, item.gameObject, target.Item2);
             if (string.IsNullOrWhiteSpace(targetName)) return null;
+            if (MenuItemPreviewCondition.GetAmbientParameterAtRoot(context, avatar.gameObject, targetName)
+                is { Type: ParameterSyncType.Bool })
+                return null;
 
             var matchingItemCount = 0;
             foreach (var menuItem in context.GetComponentsInChildren<ModularAvatarMenuItem>(avatar.gameObject, true))
