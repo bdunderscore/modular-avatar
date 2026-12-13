@@ -1,9 +1,24 @@
 using System;
+using nadena.dev.modular_avatar.core.editor;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine.Rendering;
+
+// Burst can't discover generic jobs scheduled from within generic methods, so register them explicitly.
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadFloat32>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadFloat16>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadUNorm8>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadSNorm8>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadUNorm16>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadSNorm16>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadUInt8>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadSInt8>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadUInt16>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadSInt16>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadUInt32>))]
+[assembly: RegisterGenericJobType(typeof(ConvertVertexStreamData.ConvertJob<ConvertVertexStreamData.ReadSInt32>))]
 
 namespace nadena.dev.modular_avatar.core.editor
 {
@@ -101,14 +116,14 @@ namespace nadena.dev.modular_avatar.core.editor
             }.Schedule(vertexCount, 64);
         }
 
-        interface IComponentReader
+        internal interface IComponentReader
         {
             int ByteSize { get; }
             float Read(NativeArray<byte> data, int byteOffset);
         }
 
         [BurstCompile]
-        struct ConvertJob<TReader> : IJobParallelFor where TReader : struct, IComponentReader
+        internal struct ConvertJob<TReader> : IJobParallelFor where TReader : struct, IComponentReader
         {
             [ReadOnly] public NativeArray<byte> RawData;
             [WriteOnly] public NativeArray<float> ConvertedData;
@@ -125,73 +140,73 @@ namespace nadena.dev.modular_avatar.core.editor
             }
         }
 
-        struct ReadFloat32 : IComponentReader
+        internal struct ReadFloat32 : IComponentReader
         {
             public int ByteSize => 4;
             public float Read(NativeArray<byte> data, int offset) => data.ReinterpretLoad<float>(offset);
         }
 
-        struct ReadFloat16 : IComponentReader
+        internal struct ReadFloat16 : IComponentReader
         {
             public int ByteSize => 2;
             public float Read(NativeArray<byte> data, int offset) => (float)data.ReinterpretLoad<half>(offset);
         }
 
-        struct ReadUNorm8 : IComponentReader
+        internal struct ReadUNorm8 : IComponentReader
         {
             public int ByteSize => 1;
             public float Read(NativeArray<byte> data, int offset) => data[offset] / 255f;
         }
 
-        struct ReadSNorm8 : IComponentReader
+        internal struct ReadSNorm8 : IComponentReader
         {
             public int ByteSize => 1;
             public float Read(NativeArray<byte> data, int offset) => math.max((sbyte)data[offset] / 127f, -1f);
         }
 
-        struct ReadUNorm16 : IComponentReader
+        internal struct ReadUNorm16 : IComponentReader
         {
             public int ByteSize => 2;
             public float Read(NativeArray<byte> data, int offset) => data.ReinterpretLoad<ushort>(offset) / 65535f;
         }
 
-        struct ReadSNorm16 : IComponentReader
+        internal struct ReadSNorm16 : IComponentReader
         {
             public int ByteSize => 2;
             public float Read(NativeArray<byte> data, int offset) => math.max(data.ReinterpretLoad<short>(offset) / 32767f, -1f);
         }
 
-        struct ReadUInt8 : IComponentReader
+        internal struct ReadUInt8 : IComponentReader
         {
             public int ByteSize => 1;
             public float Read(NativeArray<byte> data, int offset) => data[offset];
         }
 
-        struct ReadSInt8 : IComponentReader
+        internal struct ReadSInt8 : IComponentReader
         {
             public int ByteSize => 1;
             public float Read(NativeArray<byte> data, int offset) => (sbyte)data[offset];
         }
 
-        struct ReadUInt16 : IComponentReader
+        internal struct ReadUInt16 : IComponentReader
         {
             public int ByteSize => 2;
             public float Read(NativeArray<byte> data, int offset) => data.ReinterpretLoad<ushort>(offset);
         }
 
-        struct ReadSInt16 : IComponentReader
+        internal struct ReadSInt16 : IComponentReader
         {
             public int ByteSize => 2;
             public float Read(NativeArray<byte> data, int offset) => data.ReinterpretLoad<short>(offset);
         }
 
-        struct ReadUInt32 : IComponentReader
+        internal struct ReadUInt32 : IComponentReader
         {
             public int ByteSize => 4;
             public float Read(NativeArray<byte> data, int offset) => data.ReinterpretLoad<uint>(offset);
         }
 
-        struct ReadSInt32 : IComponentReader
+        internal struct ReadSInt32 : IComponentReader
         {
             public int ByteSize => 4;
             public float Read(NativeArray<byte> data, int offset) => data.ReinterpretLoad<int>(offset);

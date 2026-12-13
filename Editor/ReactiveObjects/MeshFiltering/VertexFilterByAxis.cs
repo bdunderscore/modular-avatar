@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using nadena.dev.modular_avatar.core.editor;
 using nadena.dev.modular_avatar.core.vertex_filters;
 using nadena.dev.ndmf.preview;
 using Unity.Burst;
@@ -8,6 +9,9 @@ using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
+
+[assembly: RegisterGenericJobType(typeof(MeshSelectorJob.MarkPrimsFromVertPos<VertexFilterByAxis.AxisFilter>))]
+[assembly: RegisterGenericJobType(typeof(MeshSelectorJob.MarkPrimsFromVertCentroid<VertexFilterByAxis.AxisFilter>))]
 
 namespace nadena.dev.modular_avatar.core.editor
 {
@@ -56,7 +60,7 @@ namespace nadena.dev.modular_avatar.core.editor
         }
 
         [BurstCompile]
-        private struct AxisFilter : MeshSelectorJob.IPositionFilter
+        internal struct AxisFilter : MeshSelectorJob.IPositionFilter
         {
             public float3 Axis;
             public float3 Center;

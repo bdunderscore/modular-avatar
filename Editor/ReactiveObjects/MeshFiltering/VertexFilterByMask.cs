@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using nadena.dev.modular_avatar.core.editor;
 using nadena.dev.modular_avatar.core.vertex_filters;
 using nadena.dev.ndmf;
 using nadena.dev.ndmf.preview;
@@ -14,6 +15,9 @@ using Object = UnityEngine.Object;
 #if MA_MASK_TEXTURE_EDITOR
 using net.nekobako.MaskTextureEditor.Editor;
 #endif
+
+[assembly: RegisterGenericJobType(typeof(MeshSelectorJob.MarkPrimsFromUV<VertexFilterByMask.MaskUVFilter>))]
+[assembly: RegisterGenericJobType(typeof(MeshSelectorJob.MarkPrimsFromUVCentroid<VertexFilterByMask.MaskUVFilter>))]
 
 namespace nadena.dev.modular_avatar.core.editor
 {
@@ -282,7 +286,7 @@ namespace nadena.dev.modular_avatar.core.editor
         }
 
         [BurstCompile]
-        private struct MaskUVFilter : MeshSelectorJob.IUVFilter
+        internal struct MaskUVFilter : MeshSelectorJob.IUVFilter
         {
             [ReadOnly] [DeallocateOnJobCompletion] public NativeArray<Color32> Pixels;
             public int Width;
