@@ -5,10 +5,12 @@ using System.Linq;
 using nadena.dev.modular_avatar.test.Tests;
 using nadena.dev.modular_avatar.core;
 using nadena.dev.modular_avatar.core.editor;
+using nadena.dev.ndmf;
 using NUnit.Framework;
 using Unity.Collections;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
+using AvatarProcessor = nadena.dev.modular_avatar.core.editor.AvatarProcessor;
 
 namespace nadena.dev.modular_avatar.test.VisibleHeadAccessoryTest
 {
@@ -68,13 +70,10 @@ namespace nadena.dev.modular_avatar.test.VisibleHeadAccessoryTest
             var headChop = headChopObj.GetComponent<VRCHeadChop>();
             Assert.NotNull(headChop, "VHA HeadChop component should exist");
     
-            var targets = headChop.targetBones.Select(b => b.transform).ToList();
-    
-            Assert.IsTrue(targets.Contains(boneO1), "HeadChop should reference BoneO1");
-    
+            var targets = headChop.targetBones.Select(b => b.transform);
             var headClone = boneO1.parent.Find("Head (VHA Clone)");
             Assert.NotNull(headClone, "Head clone bone should exist under Head");
-            Assert.IsTrue(targets.Contains(headClone), "HeadChop should reference Head clone");
+            Assert.That(targets, Is.EquivalentTo(new[] { boneO1, headClone }));
     
     
             // -- Verify SMR bone references --
@@ -123,6 +122,123 @@ namespace nadena.dev.modular_avatar.test.VisibleHeadAccessoryTest
             Assert.AreEqual(cloneBoneIndex, newBpw[wIdx].boneIndex,
                 "Clone of V2 should reference same clone bone as V0 (deduplication)");
             wIdx++;
+        }
+
+        [Test]
+        public void TestHeadChopPrunesDescendantsOfMarkedRoots()
+        {
+            var root = CreateCommonPrefab("ShapellAvatarVRC.prefab");
+            var head = root.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head).gameObject;
+            var first = CreateChild(head, "First Accessory");
+            first.AddComponent<ModularAvatarVisibleHeadAccessory>();
+
+            var descendant = first;
+            for (var i = 0; i < 33; i++)
+            {
+                descendant = CreateChild(descendant, "Descendant " + i);
+            }
+            descendant.AddComponent<ModularAvatarVisibleHeadAccessory>();
+
+            var second = CreateChild(head, "Second Accessory");
+            second.AddComponent<ModularAvatarVisibleHeadAccessory>();
+
+            Assert.That(CaptureHeadChopLimitWarnings(root), Is.Empty);
+
+            var chop = root.GetComponentsInChildren<VRCHeadChop>(true).Single();
+            Assert.That(chop.targetBones.Select(bone => bone.transform),
+                Is.EquivalentTo(new[] { first.transform, second.transform }));
+        }
+
+        [TestCase(0, 32, false, 32)]
+        [TestCase(0, 33, false, 32, 1)]
+        [TestCase(15, 32, false, 32)]
+        [TestCase(15, 33, true, 32)]
+        [TestCase(16, 1, true)]
+        [TestCase(16, 0, false)]
+        public void TestHeadChopBatchesRespectComponentLimit(
+            int existingCount, int targetCount, bool warns, params int[] batchSizes)
+        {
+            var root = CreateCommonPrefab("ShapellAvatarVRC.prefab");
+            var head = root.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
+            var existing = new VRCHeadChop[existingCount];
+            for (var i = 0; i < existing.Length; i++)
+            {
+                var holder = CreateChild(root, "Existing HeadChop " + i);
+                holder.SetActive(i != 0);
+                var chop = holder.AddComponent<VRCHeadChop>();
+                chop.globalScaleFactor = 0.75f;
+                chop.targetBones = new[]
+                {
+                    new VRCHeadChop.HeadChopBone
+                    {
+                        transform = head,
+                        scaleFactor = 0.5f,
+                        applyCondition = VRCHeadChop.HeadChopBone.ApplyCondition.AlwaysApply
+                    }
+                };
+                existing[i] = chop;
+            }
+
+            var targets = new Transform[targetCount];
+            for (var i = 0; i < targets.Length; i++)
+            {
+                var accessory = CreateChild(head.gameObject, "Accessory " + i);
+                accessory.AddComponent<ModularAvatarVisibleHeadAccessory>();
+                targets[i] = accessory.transform;
+            }
+
+            var warnings = CaptureHeadChopLimitWarnings(root);
+            Assert.That(warnings, Has.Length.EqualTo(warns ? 1 : 0));
+            if (warns)
+            {
+                Assert.That(warnings[0].Severity, Is.EqualTo(ErrorSeverity.NonFatal));
+            }
+
+            var all = root.GetComponentsInChildren<VRCHeadChop>(true);
+            for (var i = 0; i < existing.Length; i++)
+            {
+                var chop = existing[i];
+                Assert.That(all, Does.Contain(chop));
+                Assert.That(chop.gameObject.activeSelf, Is.EqualTo(i != 0));
+                Assert.That(chop.globalScaleFactor, Is.EqualTo(0.75f));
+                var bone = chop.targetBones.Single();
+                Assert.That(bone.transform, Is.EqualTo(head));
+                Assert.That(bone.scaleFactor, Is.EqualTo(0.5f));
+                Assert.That(bone.applyCondition, Is.EqualTo(VRCHeadChop.HeadChopBone.ApplyCondition.AlwaysApply));
+            }
+
+            var generated = all.Except(existing).ToArray();
+            Assert.That(generated.Select(chop => chop.targetBones.Length), Is.EquivalentTo(batchSizes));
+            Assert.That(generated.Select(chop => chop.gameObject), Is.Unique);
+            foreach (var chop in generated)
+            {
+                Assert.That(chop.name, Does.StartWith("VHA HeadChop"));
+                Assert.That(chop.transform.parent, Is.EqualTo(root.transform));
+            }
+
+            // Transform implements IEnumerable; compare object IDs, not child collections.
+            var emittedTargetIds = generated.SelectMany(chop => chop.targetBones)
+                .Select(bone => bone.transform.GetInstanceID()).ToArray();
+            var targetIds = targets.Select(target => target.GetInstanceID());
+            if (warns)
+            {
+                Assert.That(emittedTargetIds, Is.SubsetOf(targetIds));
+                Assert.That(emittedTargetIds, Is.Unique);
+            }
+            else
+            {
+                Assert.That(emittedTargetIds, Is.EquivalentTo(targetIds));
+            }
+        }
+
+        private static SimpleError[] CaptureHeadChopLimitWarnings(GameObject root)
+        {
+            var context = new nadena.dev.modular_avatar.core.editor.BuildContext(root);
+            var processor = new VisibleHeadAccessoryProcessor(context);
+            using var scope = new ObjectRegistryScope(new ObjectRegistry(root.transform));
+            return ErrorReport.CaptureErrors(processor.Process)
+                .Select(error => error.TheError).OfType<SimpleError>()
+                .Where(error => error.TitleKey == "error.visible_head_accessory.head_chop_limit").ToArray();
         }
     
         [Test]
