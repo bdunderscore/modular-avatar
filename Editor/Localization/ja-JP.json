@@ -475,8 +475,6 @@
   "validation.global_collider.no_global_colliders_available_vrc:hint": "MA Global Collider コンポーネントの数を減らしてください。",
   "validation.global_collider.manual_collider_overwrite": "複数の Global Collider コンポーネントが同じコライダーを手動で使用しています。",
   "validation.global_collider.manual_collider_overwrite:description": "最後のコンポーネントが前のコンポーネントより優先されます。",
-  "error.parameter_assigner.value_out_of_range": "[MA-0025] パラメーター「{0}」の自動価が多すぎる",
-  "error.parameter_assigner.value_out_of_range:description": "パラメーター「{0}」の自動価Menu ItemがVRChatのIntの最大範囲 (0-255) より多いです。",
   "error.parameter_assigner.value_out_of_range:hint": "このパラメーターを使っている自動価 Menu Item を減らすか、有効範囲内で手動で価を割り振ってください。",
   "version_mismatch.window_title": "Modular Avatar の更新が必要です",
   "version_mismatch.headline": "ご利用中の Modular Avatar が古すぎます",
