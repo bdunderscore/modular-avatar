@@ -17,7 +17,7 @@ namespace nadena.dev.modular_avatar.core.editor
         internal readonly ndmf.BuildContext PluginBuildContext;
 
 #if MA_VRCSDK3_AVATARS
-        internal VRCAvatarDescriptor AvatarDescriptor => PluginBuildContext.AvatarDescriptor;
+        internal VRCAvatarDescriptor AvatarDescriptor { get; }
 #endif
         internal GameObject AvatarRootObject => PluginBuildContext.AvatarRootObject;
         internal Transform AvatarRootTransform => PluginBuildContext.AvatarRootTransform;
@@ -41,6 +41,10 @@ namespace nadena.dev.modular_avatar.core.editor
         public BuildContext(ndmf.BuildContext PluginBuildContext)
         {
             this.PluginBuildContext = PluginBuildContext;
+#if MA_VRCSDK3_AVATARS
+            // This context is also used outside VRChat builds, where VRChatAvatarDescriptor() throws.
+            AvatarDescriptor = AvatarRootObject.GetComponent<VRCAvatarDescriptor>();
+#endif
         }
 
 #if MA_VRCSDK3_AVATARS

@@ -69,7 +69,7 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
             EditorApplication.delayCall += DelayedUpdate;
         }
         
-        private static Transform ResolveParent(Transform t)
+        private static Transform? ResolveParent(Transform t)
         {
             var mama = t.GetComponentInParent<ModularAvatarMergeArmature>();
             if (mama != null)
@@ -97,10 +97,8 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
             return t.parent;
         }
         
-        private static Transform? ResolveOriginalBone(Transform? t)
+        private static Transform ResolveOriginalBone(Transform t)
         {
-            if (t == null) return null;
-            
             var reg = ObjectRegistry.GetReference(t.gameObject);
             var origObject = reg.Object as GameObject;
             if (origObject == null || origObject.transform == t) return t;
@@ -116,15 +114,20 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
 
         public Transform? GetTransformIfExists(Transform activeTransform)
         {
+            if (activeTransform == null) return null;
+
             var refBone = ResolveOriginalBone(activeTransform);
-            if (refBone == null) return null;
             return _sourceToShadowMap.GetValueOrDefault(refBone)?.Control;
         }
         
-        private BoneInfo? GetOrCreateBoneInfo(Transform? t)
+        private BoneInfo? GetOrCreateBoneInfoIfPresent(Transform? t)
+        {
+            return t == null ? null : GetOrCreateBoneInfo(t);
+        }
+
+        private BoneInfo GetOrCreateBoneInfo(Transform t)
         {
             var refBone = ResolveOriginalBone(t);
-            if (refBone == null) return null;
             BoneInfo? parentInfo = null;
             var parent = ResolveParent(t);
             if (refBone.gameObject != Root && parent != null)
@@ -166,7 +169,7 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
             return info;
         }
 
-        public Transform GetOrCreateTransform(Transform t)
+        public Transform? GetOrCreateTransform(Transform? t)
         {
             if (t == null) return t;
 
@@ -271,7 +274,7 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
                 for (var i = 0; i < sources.Count; i++)
                 {
                     var source = sources[i];
-                    var boneInfo = GetOrCreateBoneInfo(sources[i].sourceTransform);
+                    var boneInfo = GetOrCreateBoneInfoIfPresent(source.sourceTransform);
                     source.sourceTransform = boneInfo?.Control;
                     sources[i] = source;
 
@@ -290,7 +293,7 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
                 for (var i = 0; i < vrcSources.Count; i++)
                 {
                     var source = vrcSources[i];
-                    var boneInfo = GetOrCreateBoneInfo(source.SourceTransform);
+                    var boneInfo = GetOrCreateBoneInfoIfPresent(source.SourceTransform);
                     source.SourceTransform = boneInfo?.Control;
                     vrcSources[i] = source;
 
@@ -354,8 +357,8 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
             
             var root = pb.rootTransform != null ? pb.rootTransform : pb.transform;
             var excluded = pb.ignoreTransforms.ToHashSet();
-            var rootInfo = GetOrCreateBoneInfo(root)!;
-            var pbHolderInfo = GetOrCreateBoneInfo(pb.transform)!;
+            var rootInfo = GetOrCreateBoneInfo(root);
+            var pbHolderInfo = GetOrCreateBoneInfo(pb.transform);
             gc.MarkBone(rootInfo);
             gc.MarkBone(pbHolderInfo);
 
@@ -374,7 +377,7 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
 
             proxyPB.rootTransform = rootInfo.Control;
             proxyPB.ignoreTransforms = pb.ignoreTransforms
-                .Select(t => GetOrCreateBoneInfo(t)?.Control)
+                .Select(t => GetOrCreateBoneInfoIfPresent(t)?.Control)
                 .Where(t => t != null)
                 .Union(_pbExcludedBones.Where(b => b.Original != root 
                                                    && root != b.PBExcluded

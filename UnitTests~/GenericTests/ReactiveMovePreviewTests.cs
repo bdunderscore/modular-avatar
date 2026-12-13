@@ -66,7 +66,7 @@ namespace nadena.dev.modular_avatar.test.Tests
                 using (previewContext.Activate())
                 {
                     var node = new ReactiveMovePreview().Instantiate(
-                        RenderGroup.For(renderer).WithData(root),
+                        RenderGroup.For(renderer).WithData(root, EqualityComparer<GameObject>.Default),
                         new[] { ((Renderer)renderer, (Renderer)proxy) },
                         context
                     ).Result;
@@ -147,7 +147,7 @@ namespace nadena.dev.modular_avatar.test.Tests
                 using (previewContext.Activate())
                 {
                     var node = new ReactiveMovePreview().Instantiate(
-                        RenderGroup.For(renderer).WithData(root),
+                        RenderGroup.For(renderer).WithData(root, EqualityComparer<GameObject>.Default),
                         new[] { ((Renderer)renderer, (Renderer)proxy) },
                         context
                     ).Result;
@@ -217,7 +217,7 @@ namespace nadena.dev.modular_avatar.test.Tests
                 using (previewContext.Activate())
                 {
                     inactiveNode = new ReactiveMovePreview().Instantiate(
-                        RenderGroup.For(renderer).WithData(root),
+                        RenderGroup.For(renderer).WithData(root, EqualityComparer<GameObject>.Default),
                         new[] { ((Renderer)renderer, (Renderer)proxy) },
                         inactiveContext
                     ).Result;
@@ -292,7 +292,7 @@ namespace nadena.dev.modular_avatar.test.Tests
                 using (previewContext.Activate())
                 {
                     var node = new ReactiveMovePreview().Instantiate(
-                        RenderGroup.For(renderer).WithData(root),
+                        RenderGroup.For(renderer).WithData(root, EqualityComparer<GameObject>.Default),
                         new[] { ((Renderer)renderer, (Renderer)proxy) },
                         context
                     ).Result;
@@ -372,7 +372,7 @@ namespace nadena.dev.modular_avatar.test.Tests
                 using (previewContext.Activate())
                 {
                     node = new ReactiveMovePreview().Instantiate(
-                        RenderGroup.For(renderer).WithData(root),
+                        RenderGroup.For(renderer).WithData(root, EqualityComparer<GameObject>.Default),
                         new[] { ((Renderer)renderer, (Renderer)proxy) },
                         inactiveContext
                     ).Result;
@@ -458,7 +458,7 @@ namespace nadena.dev.modular_avatar.test.Tests
                 using (previewContext.Activate())
                 {
                     node = new ReactiveMovePreview().Instantiate(
-                        RenderGroup.For(renderer).WithData(root),
+                        RenderGroup.For(renderer).WithData(root, EqualityComparer<GameObject>.Default),
                         new[] { ((Renderer)renderer, (Renderer)proxy) },
                         validContext
                     ).Result;
@@ -677,6 +677,7 @@ namespace nadena.dev.modular_avatar.test.Tests
             }
         }
     
+#nullable enable
         private static void AddMove(
             GameObject owner,
             GameObject toMove,
@@ -695,6 +696,7 @@ namespace nadena.dev.modular_avatar.test.Tests
             move.SetsRotation = rotation;
             move.SetsScale = scale;
         }
+#nullable restore
     
         private sealed class ShadowHandle : IShadowBoneManagerHandle, IDisposable
         {

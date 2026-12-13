@@ -73,7 +73,9 @@ namespace nadena.dev.modular_avatar.core.editor
                 }
             }
 
-            return avatarToRenderer.Select(kvp => RenderGroup.For(kvp.Value).WithData(kvp.Key)).ToImmutableList();
+            return avatarToRenderer
+                .Select(kvp => RenderGroup.For(kvp.Value).WithData(kvp.Key, EqualityComparer<GameObject>.Default))
+                .ToImmutableList();
         }
 
         public Task<IRenderFilterNode> Instantiate(RenderGroup group, IEnumerable<(Renderer, Renderer)> proxyPairs,

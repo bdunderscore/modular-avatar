@@ -309,7 +309,8 @@ namespace nadena.dev.modular_avatar.core.editor
                 {
                     if (VertexFilterRegistry.TryGetVertexFilter(component, _computeContext, out var filter))
                     {
-                        filterList.Add(filter);
+                        // A successful lookup constructs a selector.
+                        filterList.Add(filter!);
                     }
                 }
 

@@ -59,7 +59,7 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
             // NDMF only supports Mesh and SkinnedMeshRenderers currently
             var renderers = context.GetComponentsInChildren<Renderer>(root, true)
                 .Where(r => r is MeshRenderer or SkinnedMeshRenderer);
-            return ImmutableList.Create(RenderGroup.For(renderers).WithData(root));
+            return ImmutableList.Create(RenderGroup.For(renderers).WithData(root, EqualityComparer<GameObject>.Default));
         }
 
         public Task<IRenderFilterNode> Instantiate(RenderGroup group, IEnumerable<(Renderer, Renderer)> proxyPairs,
@@ -68,7 +68,7 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
             var shadowHierarchy = GetHierarchy(group.GetData<GameObject>());
             var proxyHierarchy = GetProxySceneHierarchy(group.GetData<GameObject>());
             Dictionary<Transform, Transform> boneRefs = new();
-            List<(Renderer, Transform[])> boneArrayReplacements = new();
+            List<(Renderer, Transform?[])> boneArrayReplacements = new();
 
             // Original object -> Proxy
             Dictionary<Transform, Transform> meshRendererHosts = new();
@@ -112,12 +112,12 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
         {
             private readonly ShadowBoneHierarchy _shadowBoneHierarchy, _proxyBoneHierarchy;
             private readonly Dictionary<Transform, Transform> _boneRefs;
-            private readonly Dictionary<Renderer, Transform[]> _boneArrayReplacements;
+            private readonly Dictionary<Renderer, Transform?[]> _boneArrayReplacements;
             private readonly Dictionary<Transform, Transform> _meshRendererHosts;
 
             public Node(
                 Dictionary<Transform, Transform> boneRefs,
-                List<(Renderer, Transform[])> boneArrayReplacements,
+                List<(Renderer, Transform?[])> boneArrayReplacements,
                 ShadowBoneHierarchy shadowBoneHierarchy,
                 ShadowBoneHierarchy proxyBoneHierarchy,
                 Dictionary<Transform, Transform> meshRendererHosts

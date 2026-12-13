@@ -312,7 +312,7 @@ namespace nadena.dev.modular_avatar.core.editor.Simulator
             if (PropertyOverrides.Value == null)
                 PropertyOverrides.Value = ImmutableDictionary<string, float>.Empty;
             if (MenuItemOverrides.Value == null)
-                MenuItemOverrides.Value = ImmutableDictionary<string, ModularAvatarMenuItem>.Empty;
+                MenuItemOverrides.Value = ImmutableDictionary<string, ModularAvatarMenuItem?>.Empty;
 
             _btn_clear.SetEnabled(PropertyOverrides.Value?.IsEmpty == false || MenuItemOverrides.Value?.IsEmpty == false);
             

@@ -128,20 +128,20 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 .Any(c => c["kind"]?.Value<string>() == nameof(ModularAvatarObjectToggle)), Is.True);
             Assert.That(dump.SelectTokens("input.components[*].kind").Values<string>(),
                 Does.Not.Contain(nameof(PrivacySentinelComponent)));
-            var capturedOwner = dump["input"]!["objects"]!.Values<JObject>()
+            var capturedOwner = RequiredObjects(dump, "input.objects")
                 .Single(record => record.Value<string>("name") == "inactive-owner");
             Assert.That(capturedOwner.Value<bool>("activeSelf"), Is.False);
-            var capturedDisabledToggle = dump["input"]!["components"]!.Values<JObject>()
+            var capturedDisabledToggle = RequiredObjects(dump, "input.components")
                 .Single(record => record.Value<int?>("objectId") == capturedOwner.Value<int>("id")
                     && record.Value<string>("kind") == nameof(ModularAvatarObjectToggle));
             Assert.That(capturedDisabledToggle.Value<bool>("enabled"), Is.False);
 
-            var animatedObject = dump["input"]!["objects"]!.Values<JObject>()
+            var animatedObject = RequiredObjects(dump, "input.objects")
                 .Single(record => record.Value<string>("name") == target.name);
             var knownToggleTarget = (JObject)capturedDisabledToggle["data"]!["m_objects"]![0]!["Object"]!["target"]!;
             Assert.That(knownToggleTarget.Value<int>("id"), Is.EqualTo(animatedObject.Value<int>("id")),
                 "The explicit schema must still retain allowlisted compiler target references.");
-            var activeStateAnimations = dump["input"]!["activeStateAnimations"]!.Values<JObject>().ToList();
+            var activeStateAnimations = RequiredObjects(dump, "input.activeStateAnimations").ToList();
             Assert.That(activeStateAnimations, Has.Count.EqualTo(1));
             Assert.That(activeStateAnimations[0].Properties().Select(property => property.Name),
                 Is.EquivalentTo(new[] { "objectId", "path" }));
@@ -164,21 +164,21 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             Assert.That(dump.SelectTokens("input..keys"), Is.Empty,
                 "Source animation keys and sync remap keys must never enter the dump.");
 
-            var stages = dump["stages"]!.Values<JObject>().Select(s => s["name"]!.Value<string>()).ToList();
+            var stages = RequiredObjects(dump, "stages").Select(s => s["name"]!.Value<string>()).ToList();
             CollectionAssert.AreEqual(new[]
             {
                 "Before backend.PreprocessGraph", "Before ILBuild.Simplify", "Before StaticProcessing.Apply",
                 "Before backend.Build", "After OptimizeForBackend"
             }, stages);
-            Assert.That(dump["effectGroups"]!.Values<JObject>()
+            Assert.That(RequiredObjects(dump, "effectGroups")
                 .Any(g => g["layer"] != null && g["layer"]!.Type != JTokenType.Null), Is.True);
             Assert.That(dump.SelectTokens("effectGroups[*].layer..floatCurves[*].propertyName")
                 .Any(token => token.Value<string>() == "m_IsActive"), Is.True,
                 "Generated effect-group layer must retain the expected active-state target binding.");
 
-            var initialGraph = dump["stages"]!.Values<JObject>().First()["graphs"]!.DeepClone();
+            var initialGraph = RequiredObjects(dump, "stages").First()["graphs"]!.DeepClone();
             Assert.That(initialGraph.ToString(Formatting.None), Does.Contain("outfit"));
-            Assert.That(dump["stages"]!.Values<JObject>().Last()["graphs"]!.ToString(Formatting.None),
+            Assert.That(RequiredObjects(dump, "stages").Last()["graphs"]!.ToString(Formatting.None),
                 Is.Not.EqualTo(initialGraph.ToString(Formatting.None)),
                 "Stages must be snapshot values, not retained live graph references.");
         }
@@ -191,7 +191,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             AvatarProcessor.ProcessAvatar(CreateRoot("empty"));
             var empty = ReadNewDump(beforeEmpty);
             Assert.That(empty["input"], Is.Not.Null);
-            Assert.That(empty["input"]!["objects"]!.Values<JObject>().Count(), Is.EqualTo(1),
+            Assert.That(RequiredObjects(empty, "input.objects").Count(), Is.EqualTo(1),
                 "An empty capture retains only its avatar root.");
             Assert.That(empty["stages"], Is.TypeOf<JArray>());
             var emptyJsonPath = Path.Combine("Library", "reactive-debug-empty-" + Guid.NewGuid().ToString("N") + ".json");
@@ -254,7 +254,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
 
             var dump = ReadNewDump(before);
             Assert.That(dump["input"], Is.Not.Null);
-            Assert.That(dump["input"]!["components"]!.Values<JObject>()
+            Assert.That(RequiredObjects(dump, "input.components")
                     .Any(record => record.Value<string>("kind") == nameof(MeshRenderer)),
                 Is.False, "An unrelated renderer is outside the closed compiler-input capture.");
         }
@@ -294,11 +294,11 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
 
             var dump = ReadNewDump(before);
             Assert.That(dump["input"], Is.Null);
-            var error = dump["errors"]!.Values<JObject>().Single();
+            var error = RequiredObjects(dump, "errors").Single();
             Assert.That(error.Value<string>("operation"), Is.EqualTo("Before RC processing"));
             Assert.That(error.Value<string>("code"), Is.EqualTo("CaptureFailed"));
             Assert.That(error.Value<string>("exceptionType"), Is.EqualTo(nameof(ArgumentOutOfRangeException)));
-            Assert.That(dump["stages"]!.Values<JObject>().Select(stage => stage.Value<string>("name")),
+            Assert.That(RequiredObjects(dump, "stages").Select(stage => stage.Value<string>("name")),
                 Does.Contain("After failed source capture"));
         }
 
@@ -337,14 +337,14 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             Assert.That(dump.ToString(Formatting.None), Does.Not.Contain("unreferenced-expression")
                 .And.Not.Contain("unreferenced-fx"));
 
-            var preBackend = dump["stages"]!.Values<JObject>()
+            var preBackend = RequiredObjects(dump, "stages")
                 .Single(stage => stage.Value<string>("name") == "Before backend.PreprocessGraph");
             Assert.That(preBackend.SelectTokens("graphs[*].parameterDefaults[*]")
                 .OfType<JObject>().Where(parameter => parameter.Value<float>("value") == -999)
                 .Select(parameter => parameter.Value<string>("name")),
                 Does.Contain("both").And.Contain("expression-only").And.Contain("fx-only"),
                 "All non-default controlling menu items must enter the graph through the -999 placeholder.");
-            var afterPreprocess = dump["stages"]!.Values<JObject>()
+            var afterPreprocess = RequiredObjects(dump, "stages")
                 .Single(stage => stage.Value<string>("name") == "Before ILBuild.Simplify");
             Assert.That(afterPreprocess.SelectTokens("graphs[*].parameterDefaults[*].value")
                 .Select(value => value.Value<float>()), Has.No.Member(-999f),
@@ -420,7 +420,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 probe.Offer("After mutation", graph);
             }
 
-            var stages = ReadNewDump(before)["stages"]!.Values<JObject>().ToArray();
+            var stages = RequiredObjects(ReadNewDump(before), "stages").ToArray();
             Assert.That(stages[0]["graphs"]![0]!["nodes"]![0]!["priority"]!.Value<int>(), Is.EqualTo(0));
             Assert.That(stages[0]["graphs"]![0]!["nodes"]![0]!["expression"]!["value"]!.Value<bool>(), Is.True);
             Assert.That(stages[1]["graphs"]![0]!["nodes"]![0]!["priority"]!.Value<int>(), Is.EqualTo(9));
@@ -472,10 +472,10 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
 
             var dump = ReadNewDump(before);
             Assert.That(dump["input"], Is.Not.Null, "A failed graph snapshot must not discard prior valid input.");
-            Assert.That(dump["stages"]!.Values<JObject>().Select(stage => stage.Value<string>("name")),
+            Assert.That(RequiredObjects(dump, "stages").Select(stage => stage.Value<string>("name")),
                 Does.Contain("Known material-slot stage").And.Not.Contain("Unsafe property stage")
                     .And.Contain("Post-failure material-slot stage"));
-            var errors = dump["errors"]!.Values<JObject>().ToList();
+            var errors = RequiredObjects(dump, "errors").ToList();
             Assert.That(errors, Is.Not.Empty, "Every failed capture must be recorded in the dump.");
             Assert.That(errors.All(error =>
                 error.Value<string>("operation") == "Unsafe property stage"
@@ -510,22 +510,22 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 Assert.That(rawOriginal, Does.Not.Contain(excludedSourceValue));
             }
             Assert.That(original.SelectTokens("input..keys"), Is.Empty);
-            Assert.That(original["effectGroups"]!.Values<JObject>().Any(group =>
+            Assert.That(RequiredObjects(original, "effectGroups").Any(group =>
                     group["targetKey"]?.Value<string>("kind") == "PropertyTarget"
                     && group["targetKey"]?.Value<string>("propertyName") == "m_Materials.Array.data[0]"
                     && group["layer"]?.Type != JTokenType.Null),
                 Is.True, "Known material-property groups must remain available without serializing object curves.");
             Assert.That(original.SelectTokens("$..objectCurves"), Is.Empty);
-            var localSyncObject = original["input"]!["objects"]!.Values<JObject>()
+            var localSyncObject = RequiredObjects(original, "input.objects")
                 .Single(record => record.Value<string>("name") == "sync-local-not-reactively-targeted");
-            Assert.That(original["input"]!["components"]!.Values<JObject>().Any(component =>
+            Assert.That(RequiredObjects(original, "input.components").Any(component =>
                     component.Value<int?>("objectId") == localSyncObject.Value<int>("id")
                     && component.Value<string>("kind") == nameof(SkinnedMeshRenderer)),
                 Is.True, "The local BlendshapeSync renderer must be captured even when no reactive action targets it.");
             Assert.That(SourceComponent(original, nameof(ModularAvatarBlendshapeSync))["data"]!["Bindings"]![0]!["LocalBlendshape"]!
                 .Value<string>(), Is.Empty, "The blank local blendshape fallback must remain a compiler input.");
             var shapeTargetId = SourceComponent(original, nameof(ModularAvatarShapeChanger))["data"]!["m_shapes"]![0]!["Object"]!["target"]!["id"]!.Value<int>();
-            var capturedShapeRenderer = original["input"]!["components"]!.Values<JObject>()
+            var capturedShapeRenderer = RequiredObjects(original, "input.components")
                 .Single(component => component.Value<int?>("objectId") == shapeTargetId
                     && component.Value<string>("kind") == nameof(SkinnedMeshRenderer));
             Assert.That(capturedShapeRenderer["renderer"]!.Value<bool>("updateWhenOffscreen"),
@@ -541,7 +541,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             Assert.That(original.SelectTokens("input.activeStateAnimations[*]").OfType<JObject>().Count(), Is.EqualTo(2),
                 "Presence records are deduplicated by animated GameObject rather than source clip identity.");
             CollectionAssert.AreEqual(new[] { "Z-priority-owner", "Y-priority-owner", "A-priority-owner" },
-                original["input"]!["objects"]!.Values<JObject>()
+                RequiredObjects(original, "input.objects")
                     .Where(record => record.Value<string>("name") is "Z-priority-owner" or "Y-priority-owner" or "A-priority-owner")
                     .OrderBy(record => record.Value<int>("siblingIndex"))
                     .Select(record => record.Value<string>("name")));
@@ -645,7 +645,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             }
 
             var dump = ReadNewDump(before);
-            var captured = dump["effectGroups"]!.Values<JObject>().Single();
+            var captured = RequiredObjects(dump, "effectGroups").Single();
             var capturedLayer = captured["layer"]!;
             Assert.That(capturedLayer.Type, Is.Not.EqualTo(JTokenType.Null));
             Assert.That(capturedLayer.SelectTokens("states[*].motion..floatCurves[*]").Any(), Is.True);
@@ -663,7 +663,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             var beforeSource = DumpFiles();
             AvatarProcessor.ProcessAvatar(source);
             var original = ReadNewDump(beforeSource);
-            var timedEffectGroups = original["effectGroups"]!.Values<JObject>()
+            var timedEffectGroups = RequiredObjects(original, "effectGroups")
                 .Where(group => group["targetKey"]?.Value<string>("kind") == "VRCConstraintTarget")
                 .ToList();
             Assert.That(timedEffectGroups, Is.Not.Empty);
@@ -771,7 +771,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             AssertInvalidReplay(dangling, "dangling");
 
             var cyclic = (JObject)valid.DeepClone();
-            var rootObject = cyclic["input"]!["objects"]!.Values<JObject>().First();
+            var rootObject = RequiredObjects(cyclic, "input.objects").First();
             rootObject["parentId"] = rootObject["id"]!.Value<int>();
             AssertInvalidReplay(cyclic, "cycle");
         }
@@ -826,8 +826,29 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
                 ((JObject)dump["input"]!["components"]![0]!).Property("componentIndex")!.Remove());
         }
 
+        private static IEnumerable<JObject> RequiredObjects(JObject dump, string path)
+        {
+            var token = dump.SelectToken(path);
+            if (!(token is JArray array))
+            {
+                throw new AssertionException($"Expected a JSON array at '{path}', found {token?.Type.ToString() ?? "no token"}.");
+            }
+
+            foreach (var item in array)
+            {
+                if (item is JObject record)
+                {
+                    yield return record;
+                }
+                else
+                {
+                    throw new AssertionException($"Expected a JSON object at '{item.Path}', found {item.Type}.");
+                }
+            }
+        }
+
         private static JObject SourceComponent(JObject dump, string kind) =>
-            dump["input"]!["components"]!.Values<JObject>()
+            RequiredObjects(dump, "input.components")
                 .First(component => component.Value<bool?>("source") == true && component.Value<string>("kind") == kind);
 
 
@@ -1164,7 +1185,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
         private static string CanonicalPreBackendGraph(JObject dump)
         {
             AssertCompleteBuildStages(dump);
-            var graph = dump["stages"]!.Values<JObject>()
+            var graph = RequiredObjects(dump, "stages")
                 .First(s => s["name"]!.Value<string>() == "Before backend.PreprocessGraph")["graphs"]!.DeepClone();
             var identities = new Dictionary<string, int>(StringComparer.Ordinal);
             NormalizeIdentityLabels(graph, identities);
@@ -1185,12 +1206,12 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent
             {
                 "Before backend.PreprocessGraph", "Before ILBuild.Simplify", "Before StaticProcessing.Apply",
                 "Before backend.Build", "After OptimizeForBackend"
-            }, dump["stages"]!.Values<JObject>().Select(stage => stage.Value<string>("name")));
+            }, RequiredObjects(dump, "stages").Select(stage => stage.Value<string>("name")));
         }
 
         private static string CanonicalGeneratedFloatCurves(JObject dump)
         {
-            var groups = new JArray(dump["effectGroups"]!.Values<JObject>().Select(group => new JObject
+            var groups = new JArray(RequiredObjects(dump, "effectGroups").Select(group => new JObject
             {
                 ["targetKey"] = group["targetKey"]!.DeepClone(),
                 ["floatCurves"] = new JArray(group.SelectTokens("layer..floatCurves[*]").Select(curve =>

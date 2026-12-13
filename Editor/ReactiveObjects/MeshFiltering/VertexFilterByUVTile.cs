@@ -34,7 +34,7 @@ namespace nadena.dev.modular_avatar.core.editor
                 ));
         }
 
-        public bool Equals(IMeshSelector other)
+        public bool Equals(IMeshSelector? other)
         {
             return other is VertexFilterByUVTile other2
                    && other2._uvChannel == _uvChannel

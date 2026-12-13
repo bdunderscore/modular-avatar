@@ -67,7 +67,7 @@ namespace nadena.dev.modular_avatar.test.Tests.MMD
             var mergeBlendTree = prefab.AddComponent<ModularAvatarMergeBlendTree>();
             var blendTree = new BlendTree { blendType = BlendTreeType.Direct };
             blendTree.AddChild(new AnimationClip());
-            mergeBlendTree.BlendTree = blendTree;
+            mergeBlendTree.Motion = blendTree;
             mergeBlendTree.PathMode = MergeAnimatorPathMode.Relative;
     
             AvatarProcessor.ProcessAvatar(prefab);
