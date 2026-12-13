@@ -136,6 +136,37 @@ namespace nadena.dev.modular_avatar.test.Tests.MergeArmatureTests
             Assert.That(expectedCurves, Is.EquivalentTo(curves));
         }
     #endif // MA_VRCSDK3_AVATARS
+
+    #if MA_VRCSDK3_AVATARS_3_10_5_OR_NEWER
+        [Test]
+        public void KeepsRaycastRootWhenMergingOntoHumanoidBone()
+        {
+            var avatar = TrackObject(LoadShapell());
+            AddMinimalAvatarComponents(avatar);
+            var hips = avatar.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Hips);
+
+            var outfitArmature = CreateChild(avatar, "Outfit Armature");
+            var outfitHips = CreateChild(outfitArmature, hips.name).transform;
+            outfitHips.position = hips.position;
+            outfitHips.rotation = hips.rotation;
+            outfitArmature.AddComponent<ModularAvatarMergeArmature>().mergeTarget.Set(hips.parent.gameObject);
+
+            var raycast = CreateChild(avatar, "Raycast").AddComponent<VRCRaycast>();
+            using (var serializedRaycast = new SerializedObject(raycast))
+            {
+                serializedRaycast.FindProperty("rootTransform").objectReferenceValue = outfitHips;
+                serializedRaycast.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            AvatarProcessor.ProcessAvatar(avatar);
+
+            using var builtRaycast = new SerializedObject(raycast);
+            var root = (Transform)builtRaycast.FindProperty("rootTransform").objectReferenceValue;
+            Assert.That(root != null, Is.True, "The raycast's Root Transform must survive the merge.");
+            Assert.That(root, Is.SameAs(outfitHips));
+            Assert.That(root.parent, Is.SameAs(hips));
+        }
+    #endif
     
         [Test]
         public void GetBonesMappingTest()
