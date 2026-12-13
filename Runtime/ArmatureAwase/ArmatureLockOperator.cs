@@ -38,6 +38,9 @@ namespace nadena.dev.modular_avatar.core.armature_lock
         protected readonly NativeMemoryManager _memoryManager = new NativeMemoryManager();
 
         private bool _transformAccessDirty = true;
+#if UNITY_EDITOR
+        private Transform _placeholder;
+#endif
         private Transform[] _baseTransforms = Array.Empty<Transform>(), _targetTransforms = Array.Empty<Transform>();
 
         private Transform[] _baseParentTransforms = Array.Empty<Transform>(),
@@ -230,6 +233,7 @@ namespace nadena.dev.modular_avatar.core.armature_lock
             _jobs[index] = null;
 
             job.Segment.Dispose();
+            _transformAccessDirty = true;
         }
 
         private void EnsureJobFlagCapacity()
@@ -264,6 +268,33 @@ namespace nadena.dev.modular_avatar.core.armature_lock
             Array.Copy(_targetParentTransforms, oldoffset, _targetParentTransforms, newoffset, length);
             _transformAccessDirty = true;
         }
+
+#if UNITY_EDITOR
+        private void FillPlaceholderSlots()
+        {
+            var inUse = _memoryManager.InUseMask.Array;
+            for (int i = 0; i < inUse.Length; i++)
+            {
+                if (!inUse[i])
+                {
+                    _baseTransforms[i] = _baseParentTransforms[i] =
+                        _targetTransforms[i] = _targetParentTransforms[i] = _placeholder;
+                    continue;
+                }
+
+                // A destroyed bone is not a don't-care slot. Invalidate its lock before substituting it.
+                if (_baseTransforms[i] == null || _targetTransforms[i] == null)
+                {
+                    _jobs[_boneToJobIndex.Array[i]].IsValid = false;
+                    if (_baseTransforms[i] == null) _baseTransforms[i] = _placeholder;
+                    if (_targetTransforms[i] == null) _targetTransforms[i] = _placeholder;
+                }
+
+                if (_baseParentTransforms[i] == null) _baseParentTransforms[i] = _placeholder;
+                if (_targetParentTransforms[i] == null) _targetParentTransforms[i] = _placeholder;
+            }
+        }
+#endif
         
         public void Update()
         {
@@ -299,9 +330,21 @@ namespace nadena.dev.modular_avatar.core.armature_lock
 
             EnsureJobFlagCapacity();
 
+#if UNITY_EDITOR
+            // NDMF can unload the preview scene independently of the registered jobs.
+            if (_placeholder == null)
+            {
+                _placeholder = UpdateLoopController.GetPlaceholderTransform();
+                _transformAccessDirty = true;
+            }
+#endif
+
             if (_transformAccessDirty)
             {
                 Profiler.BeginSample("RecreateTransformAccess");
+#if UNITY_EDITOR
+                FillPlaceholderSlots();
+#endif
 
                 if (_baseBones.isCreated && _baseBones.length == _baseTransforms.Length)
                 {
