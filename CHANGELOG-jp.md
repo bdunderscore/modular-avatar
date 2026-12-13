@@ -14,6 +14,7 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ### Fixed
 - [#2245] `VRC Raycast` のRoot TransformがMA Merge ArmatureでマージされるHumanoid Boneだった場合にMissingとなるのを修正
 - [#2261] リアクティブコンポーネントを制御しない `MA Menu Item` で、明示的に指定したパラメーターが使用状況に表示されない問題を修正しました。
+- [#2263] Unity 6000 で不要なエラーログが出力される原因の一つを修正しました。
 
 ### Changed
 - [#2261] VRCSDK 3.11.0-beta.1 以降では、`MA Menu Item` が自動作成する Int パラメーターに必要最小限のビット数を使うようになりました。

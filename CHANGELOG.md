@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2245] Fixed `VRC Raycast`'s Root Transform becoming missing when it references a Humanoid bone merged by `MA Merge Armature`
 - [#2261] Fixed parameter introspection missing explicitly named `MA Menu Item` parameters when the menu item controls no
   reactive components.
+- [#2263] Fixed a source of log spam on Unity 6000
 
 ### Changed
 - [#2261] With VRCSDK 3.11.0-beta.1 or newer, `MA Menu Item` can now use the minimum bits required for created parameters.

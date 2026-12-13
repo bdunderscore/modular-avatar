@@ -64,7 +64,7 @@ namespace nadena.dev.modular_avatar.core.armature_lock
                 _fault = accessor._abortFlag,
                 _wroteAny = accessor._didAnyWriteFlag,
                 _wroteBone = accessor._out_dirty_targetBone,
-                jobIndexLimit = jobIndex ?? -1,
+                singleJobIndex = jobIndex ?? -1,
                 _boneToJobIndex = accessor._boneToJobIndex,
                 _outputState = accessor._out_targetBone,
                 _boneInUse = accessor._in_boneInUse,
@@ -92,7 +92,7 @@ namespace nadena.dev.modular_avatar.core.armature_lock
             public NativeArray<TransformState> _outputState;
             public NativeArray<bool> _wroteBone;
 
-            public int jobIndexLimit;
+            public int singleJobIndex;
 
             [ReadOnly] public NativeArray<int> _boneToJobIndex;
             [ReadOnly] public NativeArray<bool> _boneInUse;
@@ -155,7 +155,7 @@ namespace nadena.dev.modular_avatar.core.armature_lock
                 
                 var jobIndex = _boneToJobIndex[index];
 
-                if (jobIndexLimit >= 0 && jobIndex >= jobIndexLimit) return;
+                if (singleJobIndex != -1 && jobIndex != singleJobIndex) return;
 
                 var boneStatic = _boneStatic[index];
                 var mergeState = _mergeState[index];
