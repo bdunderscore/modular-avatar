@@ -277,7 +277,7 @@ jobs:
 
       # Import the project separately. Unity 2022.3.6f1 can fail when the initial import and
       # test run happen in the same editor process.
-      - uses: buildalon/unity-action@0eed4b7672826a833d59e773873d0c38ed17a4f8 # v4.0.3
+      - uses: buildalon/unity-action@d78a5421be94dc48e672d3b5b753aa70a5d2a351 # v4.0.4
         name: Build project
         if: needs.changed-files.outputs.run-unity == 'true'
         continue-on-error: true
@@ -295,7 +295,7 @@ jobs:
             -debugCodeOptimization
             -overrideTextureCompression ForceUncompressed
       
-      - uses: buildalon/unity-action@0eed4b7672826a833d59e773873d0c38ed17a4f8 # v4.0.3
+      - uses: buildalon/unity-action@d78a5421be94dc48e672d3b5b753aa70a5d2a351 # v4.0.4
         name: EditMode UnitTests
         if: needs.changed-files.outputs.run-unity == 'true'
         with:
@@ -317,7 +317,7 @@ jobs:
             -assemblyNames "${{ steps.test-assemblies.outputs.editmode }}"
             -overrideTextureCompression ForceUncompressed
 
-      - uses: buildalon/unity-action@0eed4b7672826a833d59e773873d0c38ed17a4f8 # v4.0.3
+      - uses: buildalon/unity-action@d78a5421be94dc48e672d3b5b753aa70a5d2a351 # v4.0.4
         name: PlayMode UnitTests
         if: ${{ always() && needs.changed-files.outputs.run-unity == 'true' && steps.test-assemblies.outcome == 'success' }}
         with:
