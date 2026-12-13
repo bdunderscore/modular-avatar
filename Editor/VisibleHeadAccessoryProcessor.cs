@@ -3,9 +3,11 @@
 
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using nadena.dev.modular_avatar.editor.ErrorReporting;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
+using ErrorSeverity = nadena.dev.ndmf.ErrorSeverity;
 using Object = UnityEngine.Object;
 
 #if MA_VRCSDK3_AVATARS
@@ -89,6 +91,9 @@ namespace nadena.dev.modular_avatar.core.editor
     
     internal class VisibleHeadAccessoryProcessor
     {
+        private const int MaxHeadChopTargets = 32;
+        private const int MaxHeadChopComponents = 16;
+
         private BuildContext _context;
         private VisibleHeadAccessoryValidation _validator;
         
@@ -143,27 +148,45 @@ namespace nadena.dev.modular_avatar.core.editor
                     BuildReport.ReportingObject(smr, () => mp.Retarget());
                 }
 
-                // Create a single HeadChop referencing all targets
-                if (_headChopTargets.Count > 0)
-                {
-                    var headChopObj = new GameObject("VHA HeadChop");
-                    headChopObj.transform.SetParent(_avatarTransform, false);
-                    var headChop = headChopObj.AddComponent<VRCHeadChop>();
+                CreateHeadChops();
+            }
+        }
 
-                    var bones = new VRCHeadChop.HeadChopBone[_headChopTargets.Count];
-                    var i = 0;
-                    foreach (var t in _headChopTargets)
+        private void CreateHeadChops()
+        {
+            // Head Chop applies to the entire subtree unless a child has its own settings.
+            _headChopTargets.RemoveWhere(target => _headChopTargets.Any(parent => parent != target && target.IsChildOf(parent)));
+
+            var existingCount = _avatarTransform.GetComponentsInChildren<VRCHeadChop>(true).Length;
+            var availableSlots = Mathf.Max(0, MaxHeadChopComponents - existingCount);
+            var targetCount = Mathf.Min(_headChopTargets.Count, availableSlots * MaxHeadChopTargets);
+            if (targetCount < _headChopTargets.Count)
+            {
+                BuildReport.Log(ErrorSeverity.NonFatal, "error.visible_head_accessory.head_chop_limit",
+                    _context.AvatarRootObject);
+            }
+
+            using var targets = _headChopTargets.GetEnumerator();
+            for (var offset = 0; offset < targetCount; offset += MaxHeadChopTargets)
+            {
+                var bones = new VRCHeadChop.HeadChopBone[Mathf.Min(MaxHeadChopTargets, targetCount - offset)];
+                for (var i = 0; i < bones.Length; i++)
+                {
+                    targets.MoveNext();
+                    bones[i] = new VRCHeadChop.HeadChopBone
                     {
-                        bones[i++] = new VRCHeadChop.HeadChopBone
-                        {
-                            transform = t,
-                            applyCondition = VRCHeadChop.HeadChopBone.ApplyCondition.AlwaysApply,
-                            scaleFactor = 1
-                        };
-                    }
-                    headChop.targetBones = bones;
-                    headChop.globalScaleFactor = 1;
+                        transform = targets.Current,
+                        applyCondition = VRCHeadChop.HeadChopBone.ApplyCondition.AlwaysApply,
+                        scaleFactor = 1
+                    };
                 }
+
+                var name = offset == 0 ? "VHA HeadChop" : $"VHA HeadChop {offset / MaxHeadChopTargets + 1}";
+                var headChopObj = new GameObject(name);
+                headChopObj.transform.SetParent(_avatarTransform, false);
+                var headChop = headChopObj.AddComponent<VRCHeadChop>();
+                headChop.targetBones = bones;
+                headChop.globalScaleFactor = 1;
             }
         }
 
@@ -177,8 +200,8 @@ namespace nadena.dev.modular_avatar.core.editor
                 foreach (var xform in target.GetComponentsInChildren<Transform>(true))
                 {
                     _visibleBones.Add(xform);
-                    _headChopTargets.Add(xform);
                 }
+                _headChopTargets.Add(target.transform);
 
                 didWork = true;
             }

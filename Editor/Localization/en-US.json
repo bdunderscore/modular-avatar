@@ -627,5 +627,8 @@
   "error.native_facial_tracking.mesh_limit_exceeded:hint": "Use no more than 16 mesh renderers for native facial tracking.",
   "error.native_facial_tracking.behavior_input_limit_exceeded": "[MA-0035] Native facial tracking behavior {0} exceeds the 32-input limit",
   "error.native_facial_tracking.behavior_input_limit_exceeded:description": "Parameter behavior {0} has {1} valid inputs. The build uses only the first 32.",
-  "error.native_facial_tracking.behavior_input_limit_exceeded:hint": "Remove excess inputs or use a Custom expression."
+  "error.native_facial_tracking.behavior_input_limit_exceeded:hint": "Remove excess inputs or use a Custom expression.",
+  "error.visible_head_accessory.head_chop_limit": "[MA-0036] Visible Head Accessory reached the avatar's Head Chop limit",
+  "error.visible_head_accessory.head_chop_limit:description": "VRChat allows up to 16 Head Chop components per avatar, including any already on the avatar. Your Visible Head Accessory settings would require more than this limit.",
+  "error.visible_head_accessory.head_chop_limit:hint": "Remove unused Head Chop components, merge Head Chops that already exist together to reduce component count, or reduce the number of accessories marked with MA Visible Head Accessory."
 }
