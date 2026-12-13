@@ -11,7 +11,7 @@ using nadena.dev.ndmf.util;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-#if MA_VRCSDK3_AVATARS
+#if MA_VRCSDK3_AVATARS && !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
 using nadena.dev.modular_avatar.core.editor.SyncParameterSequence;
 #endif
 
@@ -156,6 +156,8 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
                         FixupExpressionsMenuPass.FixupExpressionsMenu(maContext);
                     });
                 });
+#endif
+#if MA_VRCSDK3_AVATARS && !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
                 seq.Run(SyncParameterSequencePass.Instance);
 #endif
                 seq.Run(RemoveVertexColorPass.Instance).PreviewingWith(new RemoveVertexColorPreview());

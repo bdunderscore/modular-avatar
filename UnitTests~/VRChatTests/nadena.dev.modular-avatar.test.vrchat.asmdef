@@ -56,6 +56,11 @@
       "name": "com.vrchat.avatars",
       "expression": "3.10.6",
       "define": "MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER"
+    },
+    {
+      "name": "com.vrchat.avatars",
+      "expression": "3.11.0-beta.1",
+      "define": "MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER"
     }
   ],
   "noEngineReferences": false

@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Float パラメーターを参照する場合は、引き続き 1.19.x 以降と同様に、メニュー項目の「初期設定にする」の設定が考慮されます。
 
 ### Removed
+- [#2260] VRCSDK 3.11.0以降を使用している場合、 `Sync Parameter Sequence` を廃止しました。このSDKバージョンだと、
+  VRChat がパラメーターを名前基準で同期するため、このコンポーネントは不要になりました。
 
 ### Security
 

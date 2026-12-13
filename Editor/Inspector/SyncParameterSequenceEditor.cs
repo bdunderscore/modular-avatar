@@ -1,10 +1,39 @@
 ﻿#if MA_VRCSDK3_AVATARS
 
+using System.Linq;
 using UnityEditor;
+#if MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
+using UnityEngine;
+#endif
 using static nadena.dev.modular_avatar.core.editor.Localization;
 
 namespace nadena.dev.modular_avatar.core.editor
 {
+#if MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
+    [CustomEditor(typeof(ModularAvatarSyncParameterSequence))]
+    [CanEditMultipleObjects]
+    public class SyncParameterSequenceEditor : MAEditorBase
+    {
+        protected override void OnInnerInspectorGUI()
+        {
+            EditorGUILayout.HelpBox(S("sync-param-sequence.obsolete"), MessageType.Info);
+            var removeLabel = S("sync-param-sequence.remove");
+            if (GUILayout.Button(removeLabel)) {
+                foreach (var component in this.targets.OfType<Component>())
+                {
+                    Undo.DestroyObjectImmediate(component);
+                }                
+                Undo.SetCurrentGroupName(removeLabel);
+                GUIUtility.ExitGUI();
+                return;
+            }
+
+            ShowLanguageUI();
+            return;
+            
+        }
+    }
+#else
     [CustomEditor(typeof(ModularAvatarSyncParameterSequence))]
     [CanEditMultipleObjects]
     public class SyncParameterSequenceEditor : MAEditorBase
@@ -21,27 +50,7 @@ namespace nadena.dev.modular_avatar.core.editor
             serializedObject.Update();
 
             EditorGUI.BeginChangeCheck();
-
-#if MA_VRCSDK3_AVATARS
-            var disable = false;
-#else
-            bool disable = true;
-#endif
-
-            // ReSharper disable once ConditionIsAlwaysTrueOrFalse
-            if (disable)
-                // ReSharper disable HeuristicUnreachableCode
-            {
-                EditorGUILayout.HelpBox(S("general.vrcsdk-required"), MessageType.Warning);
-            }
-            // ReSharper restore HeuristicUnreachableCode
-
-            // ReSharper disable once ConditionIsAlwaysTrueOrFalse
-            using (new EditorGUI.DisabledGroupScope(disable))
-            {
-                EditorGUILayout.PropertyField(_p_platform, G("sync-param-sequence.platform"));
-            }
-
+            EditorGUILayout.PropertyField(_p_platform, G("sync-param-sequence.platform"));
             if (EditorGUI.EndChangeCheck())
             {
                 serializedObject.ApplyModifiedProperties();
@@ -50,6 +59,7 @@ namespace nadena.dev.modular_avatar.core.editor
             ShowLanguageUI();
         }
     }
+#endif
 }
 
 #endif

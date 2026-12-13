@@ -406,6 +406,8 @@
   "general.vrcsdk-required": "このコンポーネントにはVRCSDKが必要です。",
   "sync-param-sequence.platform": "主要プラットホーム",
   "sync-param-sequence.platform.tooltip": "このプラットホームでビルドすると、他のプラットホームを合わせるためにパラメーターを記録します。",
+  "sync-param-sequence.obsolete": "VRCSDK 3.11.0 以降ではこのコンポーネントが不要になりました。効果がなくなったため削除しても問題ないです。",
+  "sync-param-sequence.remove": "コンポーネントを削除",
   "sync-param-sequence.parameters": "共用パラメーターアセット",
   "sync-param-sequence.parameters.tooltip": "共用パラメーターがこのアセットに保持されます。アバターデスクリプターに使われるアセットを流用しないでください。",
   "sync-param-sequence.create-asset": "新規作成",
