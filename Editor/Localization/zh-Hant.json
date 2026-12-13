@@ -448,7 +448,5 @@
   "validation.global_collider.no_global_colliders_available_vrc:hint": "請減少 MA Global Collider 元件的數量。",
   "validation.global_collider.manual_collider_overwrite": "多個 Global Collider 元件被手動設定為使用同個碰撞體。",
   "validation.global_collider.manual_collider_overwrite:description": "最後一個此類元件將會覆蓋先前元件。",
-  "error.parameter_assigner.value_out_of_range": "[MA-0025] 參數「{0}」分配到太多自動值",
-  "error.parameter_assigner.value_out_of_range:description": "參數「{0}」的自動值選單數量超過了 VRChat Int 值的範圍上限（0–255）。",
   "error.parameter_assigner.value_out_of_range:hint": "請減少使用此參數自動值的選單項目數量，或明確指定有效範圍內的數值。"
 }
