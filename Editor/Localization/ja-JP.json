@@ -571,8 +571,6 @@
   "native_facial_tracking.mapping_group.Throat": "喉",
   "native_facial_tracking.mapping_group.Other": "その他",
   "native_facial_tracking.mapping_group.Visemes": "口形",
-  "native_facial_tracking.behavior_summary.limit_max": "Limit Max",
-  "native_facial_tracking.behavior_summary.limit_min": "Limit Min",
   "native_facial_tracking.weight_blendshape_set_hint": "この動作の適用の強さを調整します。空欄のままにすると最大の強さで適用されます。",
   "native_facial_tracking.behavior_input_limit": "VRChat で設定できる入力は 1 つの動作につき 32 個までです。入力を追加するには、既存の入力を削除してください。",
   "error.native_facial_tracking.eye_gaze_conflict": "[MA-0032] ネイティブフェイストラッキングの Eye Gaze 設定が競合しています",
