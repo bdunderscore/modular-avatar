@@ -10,6 +10,7 @@
         "nadena.dev.ndmf.runtime",
         "VRC.SDK3A.Editor",
         "Unity.Burst",
+        "Unity.Collections",
         "net.nekobako.MaskTextureEditor.Editor",
         "Unity.Mathematics"
     ],

@@ -562,7 +562,7 @@ namespace nadena.dev.modular_avatar.core.editor
         }
 
         [BurstCompile]
-        private struct MarkPrimsFromVertPos<TCond> : IJobParallelFor
+        internal struct MarkPrimsFromVertPos<TCond> : IJobParallelFor
             where TCond: struct, IPositionFilter
         {
             [ReadOnly] public NativeSlice<int> IndexBuffer;
@@ -591,7 +591,7 @@ namespace nadena.dev.modular_avatar.core.editor
 
 
         [BurstCompile]
-        private struct MarkPrimsFromVertCentroid<TCond> : IJobParallelFor
+        internal struct MarkPrimsFromVertCentroid<TCond> : IJobParallelFor
             where TCond: struct, IPositionFilter
         {
             [ReadOnly] public NativeSlice<int> IndexBuffer;
@@ -619,7 +619,7 @@ namespace nadena.dev.modular_avatar.core.editor
         }
 
         [BurstCompile]
-        private struct MarkPrimsFromUV<TCond> : IJobParallelFor
+        internal struct MarkPrimsFromUV<TCond> : IJobParallelFor
             where TCond : struct, IUVFilter
         {
             [ReadOnly] public NativeSlice<int> IndexBuffer;
@@ -649,7 +649,7 @@ namespace nadena.dev.modular_avatar.core.editor
         }
 
         [BurstCompile]
-        private struct MarkPrimsFromUVCentroid<TCond> : IJobParallelFor
+        internal struct MarkPrimsFromUVCentroid<TCond> : IJobParallelFor
             where TCond : struct, IUVFilter
         {
             [ReadOnly] public NativeSlice<int> IndexBuffer;

@@ -1,12 +1,16 @@
 #nullable enable
 
 using System;
+using nadena.dev.modular_avatar.core.editor;
 using nadena.dev.modular_avatar.core.vertex_filters;
 using nadena.dev.ndmf.preview;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
+
+[assembly: RegisterGenericJobType(typeof(MeshSelectorJob.MarkPrimsFromUV<VertexFilterByUVTile.UVTileFilter>))]
+[assembly: RegisterGenericJobType(typeof(MeshSelectorJob.MarkPrimsFromUVCentroid<VertexFilterByUVTile.UVTileFilter>))]
 
 namespace nadena.dev.modular_avatar.core.editor
 {
@@ -97,7 +101,7 @@ namespace nadena.dev.modular_avatar.core.editor
         }
 
         [BurstCompile]
-        private struct UVTileFilter : MeshSelectorJob.IUVFilter
+        internal struct UVTileFilter : MeshSelectorJob.IUVFilter
         {
             public float UMin, UMax, VMin, VMax;
             public bool UMinInclusive, UMaxInclusive, VMinInclusive, VMaxInclusive;
