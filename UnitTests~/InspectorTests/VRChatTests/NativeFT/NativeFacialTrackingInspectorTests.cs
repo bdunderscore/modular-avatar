@@ -882,7 +882,7 @@ namespace nadena.dev.modular_avatar.test.Tests
                 Assert.That(component.ParameterBehaviors, Has.Count.EqualTo(1));
                 Assert.That(component.ParameterBehaviors[0]!.AnimatorParameter, Is.EqualTo("Valid Behavior"));
                 SelectListRow(behaviorList, 0);
-                var animatorField = behaviorDetails.Q<PropertyField>("behavior-animator-parameter");
+                var animatorField = behaviorDetails.Q<TextField>("behavior-animator-parameter");
                 Assert.That(animatorField.bindingPath, Is.EqualTo($"{nameof(ModularAvatarNativeFT.m_parameterBehaviors)}.Array.data[0].{nameof(ParameterBehavior.m_animatorParameter)}"));
             }
             finally

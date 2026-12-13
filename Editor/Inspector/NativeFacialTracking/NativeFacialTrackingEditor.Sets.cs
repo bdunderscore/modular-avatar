@@ -975,7 +975,7 @@ namespace nadena.dev.modular_avatar.core.editor
             private readonly VisualElement _cells = new();
             private readonly Label _key = new();
             private readonly Button _unrecognizedKey = new();
-            private readonly TextField _name = new() { name = "mapping-blendshape-name", isDelayed = true };
+            private readonly NameField _name = new() { name = "mapping-blendshape-name", isDelayed = true };
             private readonly Button _picker = new() { text = "…" };
             private readonly MappingMultiplierField _multiplier = new() { name = "mapping-multiplier", isDelayed = true };
             private readonly Button _remove = new() { text = "×", tooltip = Text("mapping_remove") };

@@ -154,6 +154,31 @@ namespace nadena.dev.modular_avatar.core.editor
 
 #if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
         private const string AssetRoot = "Packages/nadena.dev.modular-avatar/Editor/Inspector/NativeFacialTracking/";
+
+        private sealed class NameField : TextField
+        {
+            private readonly Label _placeholder;
+
+            internal NameField(string? label = null) : base(label)
+            {
+                _placeholder = new Label("- None -") { pickingMode = PickingMode.Ignore };
+                _placeholder.AddToClassList("nft-name-placeholder");
+                this.Q(className: inputUssClassName).Add(_placeholder);
+                // Delayed fields can have a draft even while their bound value is empty.
+                RegisterCallback<InputEvent>(_ => RefreshPlaceholder());
+                RefreshPlaceholder();
+            }
+
+            public override void SetValueWithoutNotify(string newValue)
+            {
+                base.SetValueWithoutNotify(newValue);
+                RefreshPlaceholder();
+            }
+
+            private void RefreshPlaceholder() =>
+                _placeholder?.EnableInClassList(HiddenClass, !string.IsNullOrEmpty(text));
+        }
+
         private HelpBox _copyFeedback = null!;
         private ModularAvatarNativeFT Configuration =>
             (ModularAvatarNativeFT)target;

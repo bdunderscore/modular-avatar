@@ -61,8 +61,21 @@
     flex-direction: row;
 }
 
-.native-facial-tracking-picker > TextField {
+.native-facial-tracking-picker > .unity-text-field {
     flex-grow: 1;
+}
+
+.nft-name-placeholder {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    margin: 0;
+    padding-left: 3px;
+    -unity-text-align: middle-left;
+    overflow: hidden;
+    opacity: 0.5;
 }
 
 #mapping-tree,
