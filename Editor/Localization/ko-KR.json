@@ -474,8 +474,6 @@
   "validation.global_collider.no_global_colliders_available_vrc:hint": "MA Global Collider 컴포넌트 수를 줄이세요.",
   "validation.global_collider.manual_collider_overwrite": "여러 Global Collider에 동일한 콜라이더가 수동으로 지정되어 있습니다",
   "validation.global_collider.manual_collider_overwrite:description": "마지막 컴포넌트가 이전 컴포넌트의 설정을 덮어씁니다.",
-  "error.parameter_assigner.value_out_of_range": "[MA-0025] 파라미터 '{0}'에 자동 할당된 값이 너무 많습니다",
-  "error.parameter_assigner.value_out_of_range:description": "파라미터 '{0}'을(를) 사용하며 값이 자동 할당되는 메뉴 항목 수가 VRChat Int 파라미터의 값 범위(0~255)를 초과합니다.",
   "error.parameter_assigner.value_out_of_range:hint": "이 파라미터를 사용하며 값이 자동 할당되는 메뉴 항목 수를 줄이거나, 유효 범위 내의 값을 직접 지정하세요.",
   "version_mismatch.window_title": "Modular Avatar 업데이트 필요",
   "version_mismatch.headline": "현재 Modular Avatar 버전이 너무 오래되었습니다",
