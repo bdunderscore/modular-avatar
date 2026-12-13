@@ -435,7 +435,7 @@ namespace nadena.dev.modular_avatar.core.editor
             var targetSetProperty = behavior.FindPropertyRelative(nameof(ParameterBehavior.m_targetBlendshapeSet));
             var targetShapeProperty = behavior.FindPropertyRelative(nameof(ParameterBehavior.m_targetBlendshape));
             var weightSetProperty = behavior.FindPropertyRelative(nameof(ParameterBehavior.m_weightBlendshapeSet));
-            var animator = Bound(animatorProperty, Text("animator_parameter"));
+            var animator = BoundName(animatorProperty, Text("animator_parameter"));
             animator.name = "behavior-animator-parameter";
             var targetSet = NamePicker(targetSetProperty, Text("target_blendshape_set"), GetSetNames);
             targetSet.name = "behavior-target-set";
@@ -558,14 +558,20 @@ namespace nadena.dev.modular_avatar.core.editor
             return field;
         }
 
+        private static TextField BoundName(SerializedProperty property, string label)
+        {
+            var field = new NameField(label);
+            field.AddToClassList("unity-base-field__aligned");
+            field.BindProperty(property);
+            return field;
+        }
+
         private VisualElement NamePicker(SerializedProperty property, string label, Func<IEnumerable<string>> choices,
             bool searchable = false)
         {
             var row = new VisualElement();
             row.AddToClassList(PickerClass);
-            var entry = new TextField(label);
-            entry.AddToClassList("unity-base-field__aligned");
-            entry.BindProperty(property);
+            var entry = BoundName(property, label);
             var path = property.propertyPath;
             row.Add(entry);
             var picker = new Button { text = "…" };

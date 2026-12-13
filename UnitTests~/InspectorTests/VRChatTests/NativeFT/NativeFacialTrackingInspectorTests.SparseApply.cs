@@ -19,6 +19,91 @@ namespace nadena.dev.modular_avatar.test.Tests
     public partial class NativeFacialTrackingInspectorTests
     {
         [UnityTest]
+        public IEnumerator EmptyNameFieldsShowPlaceholderWithoutWritingIt()
+        {
+            var component = CreateAvatar(out _).AddComponent<ModularAvatarNativeFT>();
+            component.BlendshapeSets.Add(SetWithJaw("Set", ""));
+            component.ParameterBehaviors.Add(Behavior("", BehaviorTarget.ForwardToAnimator));
+            component.ParameterBehaviors.Add(Behavior("", BehaviorTarget.ApplyBlendSetWeight));
+            component.ParameterBehaviors.Add(Behavior("", BehaviorTarget.ApplyToBlendshape));
+            var original = EditorJsonUtility.ToJson(component);
+            var editor = (NativeFacialTrackingEditor)Editor.CreateEditor(component);
+            var window = EditorWindow.GetWindow<MappingInspectorTestWindow>();
+            try
+            {
+                var inspector = editor.CreateInspectorGUI();
+                inspector.style.width = 480;
+                MountInspector(window, editor, inspector);
+                inspector.Q<ToolbarSearchField>("mapping-search").value = "JawOpen";
+                yield return null;
+
+                var tree = inspector.Q<TreeView>("mapping-tree");
+                var mapping = tree.GetRootElementForIndex(1).Q<TextField>("mapping-blendshape-name");
+                AssertPlaceholder(mapping, visible: true);
+                Assert.That(mapping.value, Is.Empty);
+                Assert.That(mapping.text, Is.Empty);
+                var input = TypeMappingNameDraft(mapping, "Jaw");
+                yield return null;
+                AssertPlaceholder(mapping, visible: false);
+                Assert.That(mapping.value, Is.Empty, "The placeholder must follow the draft, not the committed value.");
+                Assert.That(mapping.text, Is.EqualTo("Jaw"));
+                mapping.SelectAll();
+                using (var delete = ExecuteCommandEvent.GetPooled("Delete"))
+                {
+                    delete.target = input;
+                    input.SendEvent(delete);
+                }
+                yield return null;
+                Assert.That(mapping.text, Is.Empty);
+                AssertPlaceholder(mapping, visible: true);
+
+                var behaviors = CollectionList(inspector, "behavior-list");
+                var details = inspector.Q("behavior-details");
+                var fields = new[]
+                {
+                    new[] { "behavior-animator-parameter" },
+                    new[] { "behavior-target-set" },
+                    new[] { "behavior-target-shape", "behavior-weight-set" },
+                };
+                for (var index = 0; index < fields.Length; index++)
+                {
+                    SelectListRow(behaviors, index);
+                    yield return null;
+                    foreach (var name in fields[index])
+                    {
+                        var field = details.Q<TextField>(name) ?? details.Q(name).Q<TextField>();
+                        AssertPlaceholder(field, visible: true);
+                        Assert.That(field.value, Is.Empty);
+                        field.value = "Assigned";
+                        yield return null;
+                        AssertPlaceholder(field, visible: false);
+                        field.value = "";
+                        yield return null;
+                        AssertPlaceholder(field, visible: true);
+                    }
+                }
+
+                Assert.That(EditorJsonUtility.ToJson(component), Is.EqualTo(original));
+            }
+            finally
+            {
+                window.Close();
+                Undo.ClearUndo(component);
+                Object.DestroyImmediate(editor);
+            }
+
+            static void AssertPlaceholder(TextField field, bool visible)
+            {
+                field.panel.Pick(Vector2.zero);
+                var placeholder = field.Q<Label>(className: "nft-name-placeholder");
+                Assert.That(placeholder.text, Is.EqualTo("- None -"));
+                Assert.That(placeholder.resolvedStyle.display, Is.EqualTo(visible ? DisplayStyle.Flex : DisplayStyle.None));
+                Assert.That(placeholder.resolvedStyle.opacity, Is.LessThan(1f));
+                if (visible) Assert.That(placeholder.layout.width, Is.GreaterThan(0f));
+            }
+        }
+
+        [UnityTest]
         public IEnumerator CompletedMappingNameEditUpdatesLiveFilterThroughUndo(
             [ValueSource(nameof(MappingNameCommitMethods))] bool pressEnter)
         {
