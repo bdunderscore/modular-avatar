@@ -16,7 +16,9 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ### Changed
 
 ### Removed
-
+- [#2260] VRCSDK 3.11.0以降を使用している場合、 `Sync Parameter Sequence` を廃止しました。このSDKバージョンだと、
+  VRChat がパラメーターを名前基準で同期するため、このコンポーネントは不要になりました。
+  
 ### Security
 
 ### Deprecated

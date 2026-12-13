@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 ### Removed
+- [#2260] Removed `Sync Parameter Sequence` component functionality when VRCSDK 3.11.0 or newer is present; with these
+SDK versions, VRChat handles parameter syncing by name, so this is no longer necessary.
 
 ### Security
 

@@ -7,7 +7,7 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 
 namespace nadena.dev.modular_avatar.core
 {
-    #if MA_VRCSDK3_AVATARS
+    #if MA_VRCSDK3_AVATARS && !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
     [AddComponentMenu("Modular Avatar/MA Sync Parameter Sequence")]
     #else
     [AddComponentMenu("")]

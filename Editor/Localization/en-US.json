@@ -410,6 +410,8 @@
   "general.vrcsdk-required": "This component requires the VRCSDK to function.",
   "sync-param-sequence.platform": "Primary Platform",
   "sync-param-sequence.platform.tooltip": "When building for this platform, Modular Avatar will record all expression parameters for use on other platform builds",
+  "sync-param-sequence.obsolete": "This component is no longer required on VRCSDK 3.11.0 or higher, and does nothing. You can remove this component safely.",
+  "sync-param-sequence.remove": "Remove Component",
   "sync-param-sequence.parameters": "Common parameters asset",
   "sync-param-sequence.parameters.tooltip": "The asset to store common parameters in. Do not use the same Expression Parameters that you have set in your avatar descriptor.",
   "sync-param-sequence.create-asset": "New",

@@ -16,8 +16,11 @@ namespace nadena.dev.modular_avatar.core.editor.HarmonyPatches
         private static readonly Action<Harmony>[] patches = new Action<Harmony>[]
         {
             //HierarchyViewPatches.Patch,
-#if MA_VRCSDK3_AVATARS
+#if MA_VRCSDK3_AVATARS && !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
+            // Sync parameter sequence support
             VRCSDKBuildInitiationHook.Patch,
+#endif
+#if MA_VRCSDK3_AVATARS
             VRCExpressionMenuHangPatch.Patch,
 #endif
             TMProPostProcessorDisabler.Patch,

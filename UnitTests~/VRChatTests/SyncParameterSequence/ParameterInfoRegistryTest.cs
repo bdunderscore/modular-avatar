@@ -1,4 +1,6 @@
-﻿using System;
+﻿#if !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
+
+using System;
 using System.Linq;
 using nadena.dev.modular_avatar.test.Tests;
 using nadena.dev.modular_avatar.core.editor.SyncParameterSequence;
@@ -419,3 +421,5 @@ namespace nadena.dev.modular_avatar.test.SyncParameterSequence
         }
     }
 }
+
+#endif
