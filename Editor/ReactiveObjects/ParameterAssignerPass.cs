@@ -6,7 +6,6 @@ using System.Linq;
 using nadena.dev.ndmf;
 using UnityEngine;
 using VRC.SDK3.Avatars.ScriptableObjects;
-using BuildReport = nadena.dev.modular_avatar.editor.ErrorReporting.BuildReport;
 
 namespace nadena.dev.modular_avatar.core.editor
 {
@@ -20,6 +19,7 @@ namespace nadena.dev.modular_avatar.core.editor
         internal static bool ShouldAssignParametersToMami(ModularAvatarMenuItem? item)
         {
             if (item == null) return false;
+            if (!string.IsNullOrWhiteSpace(item.Control?.parameter?.name)) return true;
 
             var control = item.PortableControl;
             switch (control.Type)
@@ -69,7 +69,6 @@ namespace nadena.dev.modular_avatar.core.editor
                 .ToDictionary(p => p.name);
             Dictionary<string, VRCExpressionParameters.Parameter> newParameters = new();
             Dictionary<string, float>? existingParameterDefaultUpdates = null;
-            var configuredBoolParameters = new HashSet<string>();
 
             Dictionary<string, List<ModularAvatarMenuItem>> _mamiByParam = new();
             foreach (var mami in context.AvatarRootTransform.GetComponentsInChildren<ModularAvatarMenuItem>(true))
@@ -81,16 +80,6 @@ namespace nadena.dev.modular_avatar.core.editor
 
                     control.Parameter = mappings.Remap(mami, ParameterNamespace.Animator,
                         AUTOMATIC_PARAMETER_PREFIX + mami.gameObject.name);
-                }
-                else if (mami.automaticValue
-                         && declaredParams.TryGetValue(control.Parameter, out var declared)
-                         && declared.valueType == VRCExpressionParameters.ValueType.Bool)
-                {
-                    // A configured Bool has one activation value. The menu does not own its default.
-                    control.Value = 1;
-                    mami.isDefault = declared.defaultValue != 0;
-                    configuredBoolParameters.Add(declared.name);
-                    continue;
                 }
 
                 var paramName = control.Parameter;
@@ -107,147 +96,17 @@ namespace nadena.dev.modular_avatar.core.editor
 
             foreach (var (paramName, list) in _mamiByParam)
             {
-                // Assign automatic values first
-                int? defaultValue = null;
-                var parameterWasInsertedWithoutDefault = parametersWithoutDefault.Contains(paramName);
-                if (declaredParams.TryGetValue(paramName, out var p)
-                    && !parameterWasInsertedWithoutDefault
-                    && !Mathf.Approximately(0, p.defaultValue))
+                declaredParams.TryGetValue(paramName, out var declared);
+                float? defaultValue = parametersWithoutDefault.Contains(paramName) ? null : declared?.defaultValue;
+                var parameter = MenuItemParameterAllocator.Allocate(paramName, list, declared, ref defaultValue, apply: true);
+                if (parameter is { } generated)
                 {
-                    defaultValue = (int) p.defaultValue;
+                    newParameters[paramName] = generated.ToExpressionParameter(paramName, defaultValue.GetValueOrDefault());
                 }
-                else
-                {
-                    var floatDefault = list.FirstOrDefault(m => m.isDefault && !m.automaticValue)?.PortableControl
-                        .Value;
-                    if (floatDefault.HasValue) defaultValue = (int) floatDefault.Value;
-
-                    if (list.Count == 1 && list[0].isDefault && list[0].automaticValue)
-                    {
-                        // If we have only a single entry, it's probably an on-off toggle, so we'll implicitly let 1
-                        // be the 'selected' default value (if this is default and automatic value).
-                        defaultValue = 1;
-
-                        if (p != null)
-                        {
-                            existingParameterDefaultUpdates ??= new Dictionary<string, float>();
-                            existingParameterDefaultUpdates[paramName] = defaultValue.Value;
-                        }
-                    }
-                }
-
-                HashSet<int> usedValues = new();
-                if (defaultValue.HasValue) usedValues.Add(defaultValue.Value);
-
-                var usesConfiguredBoolDefault = configuredBoolParameters.Contains(paramName);
-                foreach (var item in list)
-                {
-                    if (!item.automaticValue)
-                    {
-                        usedValues.Add((int)item.PortableControl.Value);
-                        // A manual item sharing this Bool keeps its value, but cannot select another default.
-                        item.isDefault = usesConfiguredBoolDefault
-                            ? item.PortableControl.Value == (p!.defaultValue != 0 ? 1f : 0f)
-                            : defaultValue.HasValue && (int)item.PortableControl.Value == defaultValue;
-                    }
-                }
-
-                var allocatedDefaultForSelectedAutomatic = false;
-
-                if (!defaultValue.HasValue)
-                {
-                    for (int i = 0; i < 256; i++)
-                    {
-                        if (!usedValues.Contains(i))
-                        {
-                            defaultValue = i;
-                            usedValues.Add(i);
-                            break;
-                        }
-                    }
-
-                    allocatedDefaultForSelectedAutomatic = list.Any(m => m.automaticValue && m.isDefault);
-                }
-
-                if (p != null
-                    && !Mathf.Approximately(p.defaultValue, defaultValue.GetValueOrDefault())
-                    && (allocatedDefaultForSelectedAutomatic
-                        || (parameterWasInsertedWithoutDefault && list.Any(m => m.automaticValue))))
+                else if (declared != null && defaultValue is { } updatedDefault && updatedDefault != declared.defaultValue)
                 {
                     existingParameterDefaultUpdates ??= new Dictionary<string, float>();
-                    existingParameterDefaultUpdates[paramName] = defaultValue.GetValueOrDefault();
-                }
-                var nextValue = 1;
-
-                var valueType = VRCExpressionParameters.ValueType.Bool;
-                var isSaved = false;
-                var isSynced = false;
-
-                foreach (var mami in list)
-                {
-                    var control = mami.PortableControl;
-                    if (mami.automaticValue)
-                    {
-                        if (mami.isDefault)
-                        {
-                            control.Value = defaultValue.GetValueOrDefault();
-                        }
-                        else if (p != null && p.valueType != VRCExpressionParameters.ValueType.Int)
-                        {
-                            // For a float or bool value, we don't really have a lot of good choices.
-                            // If we have only one toggle, the only option is 1: A toggle for 0 in VRChat
-                            // can't be turned off.
-                            if (list.Count == 1)
-                            {
-                                control.Value = 1;
-                                // Since the control is non-default, this implies the expression params default
-                                // must be 0.
-                                existingParameterDefaultUpdates ??= new Dictionary<string, float>();
-                                existingParameterDefaultUpdates[paramName] = 0;
-                            }
-                            else
-                            {
-                                // If we have multiple controls, we assume it's a two-state toggle, and give
-                                // the non-default controls the opposite from the exp params default.
-                                control.Value = defaultValue is 0 or null ? 1 : 0;
-                            }
-                        }
-                        else
-                        {
-                            while (usedValues.Contains(nextValue) && nextValue < 256) nextValue++;
-
-                            if (nextValue >= 256)
-                            {
-                                BuildReport.LogFatal("error.parameter_assigner.value_out_of_range", paramName, mami);
-                                break;
-                            }
-
-                            control.Value = nextValue;
-                            usedValues.Add(nextValue);
-                        }
-                    }
-
-                    var newValueType = mami.ExpressionParametersValueType;
-                    if (valueType == VRCExpressionParameters.ValueType.Bool || newValueType == VRCExpressionParameters.ValueType.Float)
-                    {
-                        valueType = newValueType;
-                    }
-
-                    isSaved |= mami.isSaved;
-                    isSynced |= mami.isSynced;
-                }
-
-                if (!declaredParams.ContainsKey(paramName))
-                {
-                    var newParam = new VRCExpressionParameters.Parameter
-                    {
-                        name = paramName,
-                        valueType = valueType,
-                        saved = isSaved,
-                        defaultValue = defaultValue.GetValueOrDefault(),
-                        networkSynced = isSynced
-                    };
-                    newParameters[paramName] = newParam;
+                    existingParameterDefaultUpdates[paramName] = updatedDefault;
                 }
             }
 
@@ -264,11 +123,9 @@ namespace nadena.dev.modular_avatar.core.editor
                 {
                     foreach (var parameter in expParams.parameters)
                     {
-                        if (!configuredBoolParameters.Contains(parameter.name) &&
-                            existingParameterDefaultUpdates.TryGetValue(parameter.name, out var defaultValue))
+                        if (existingParameterDefaultUpdates.Remove(parameter.name, out var defaultValue))
                         {
                             parameter.defaultValue = defaultValue;
-                            existingParameterDefaultUpdates.Remove(parameter.name);
                         }
                     }
                 }
@@ -297,7 +154,7 @@ namespace nadena.dev.modular_avatar.core.editor
             if (mami != null && control != null && isSimulation && ShouldAssignParametersToMami(mami))
             {
                 var simulationParamName = control.Parameter;
-                if (simulationParamName.Length == 0)
+                if (string.IsNullOrWhiteSpace(simulationParamName))
                     simulationParamName = "___AutoProp/" + mami.GetEntityId().ToString();
                 paramName = simulationParamName;
 

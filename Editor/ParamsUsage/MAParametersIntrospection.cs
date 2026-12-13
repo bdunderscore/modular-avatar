@@ -5,8 +5,8 @@ using System.Collections.Immutable;
 using System.Linq;
 using nadena.dev.modular_avatar.core.editor.plugin;
 using nadena.dev.ndmf;
+using nadena.dev.ndmf.preview;
 using UnityEngine;
-
 #endregion
 
 namespace nadena.dev.modular_avatar.core.editor
@@ -23,28 +23,110 @@ namespace nadena.dev.modular_avatar.core.editor
 
         public IEnumerable<ProvidedParameter> GetSuppliedParameters(ndmf.BuildContext context = null)
         {
-            if (_component.Control == null) yield break;
-            if (!ParameterAssignerPass.ShouldAssignParametersToMami(_component)) yield break;
+            var control = _component.Control;
+            if (control == null ||
+                !GetMenuParameters(ComputeContext.NullContext).TryGetValue(_component, out var parameter)) yield break;
 
             var hidden = false;
-            var name = _component.Control?.parameter?.name;
+            var name = control.parameter?.name;
             if (string.IsNullOrWhiteSpace(name))
             {
-                name = $"__MA/AutoParam/{_component.gameObject.name}${_component.GetEntityId().ToString()}";
+                name = GeneratedName(_component);
                 hidden = true;
             }
 
-            yield return new ProvidedParameter(
-                name,
-                ParameterNamespace.Animator,
-                _component, PluginDefinition.Instance, _component.AnimatorControllerParameterType)
+            yield return new ProvidedParameter(name, ParameterNamespace.Animator, _component, PluginDefinition.Instance,
+                parameter.Type)
             {
                 ExpandTypeOnConflict = true,
-                WantSynced = _component.isSynced,
+                WantSynced = _component.isSynced && !parameter.IsDeclared,
                 IsHidden = hidden,
-                DefaultValue = !_component.automaticValue && _component.isDefault ? _component.Control.value : null
+                DefaultValue = !_component.automaticValue && _component.isDefault ? control.value : null,
+                NumericBitWidth = parameter.Width,
+                IsAnimatorOnly = parameter.IsDeclared
             };
         }
+
+        private static readonly PropCache<GameObject, Dictionary<ModularAvatarMenuItem,
+            (AnimatorControllerParameterType Type, int? Width, bool IsDeclared)>> MenuParameters =
+            new("MAMenuItemIntrospection", CollectMenuParameters);
+
+        public void ObserveDependencies(ComputeContext context) => GetMenuParameters(context);
+
+        private Dictionary<ModularAvatarMenuItem, (AnimatorControllerParameterType Type, int? Width, bool IsDeclared)>
+            GetMenuParameters(ComputeContext context)
+        {
+            context.ObservePath(_component.transform);
+            var avatar = RuntimeUtil.FindAvatarInParents(_component.transform);
+            return MenuParameters.Get(context, avatar != null ? avatar.gameObject : _component.transform.root.gameObject);
+        }
+
+        private static Dictionary<ModularAvatarMenuItem, (AnimatorControllerParameterType Type, int? Width, bool IsDeclared)>
+            CollectMenuParameters(ComputeContext context, GameObject root)
+        {
+            var info = ParameterInfo.ForPreview(context);
+            var groups = new Dictionary<string, List<ModularAvatarMenuItem>>();
+            foreach (var item in context.GetComponentsInChildren<ModularAvatarMenuItem>(root, true))
+            {
+                context.Observe(item);
+                if (item.Control == null) continue;
+
+                var excluded = false;
+                for (var parent = item.transform; parent != root.transform; parent = parent.parent)
+                {
+                    if (!context.Observe(parent.gameObject, obj => obj.CompareTag("EditorOnly"))) continue;
+                    excluded = true;
+                    break;
+                }
+                if (excluded) continue;
+
+                var name = item.Control.parameter?.name;
+                if (string.IsNullOrWhiteSpace(name))
+                    context.GetComponentsInChildren<ReactiveComponent>(item.gameObject, true);
+                if (!ParameterAssignerPass.ShouldAssignParametersToMami(item)) continue;
+
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    // Unnamed items have independent generated parameters, even when object names match.
+                    name = GeneratedName(item);
+                }
+                else if (info.GetParameterRemappingsAt(item.gameObject)
+                         .TryGetValue((ParameterNamespace.Animator, name), out var mapping))
+                {
+                    name = mapping.ParameterName;
+                }
+
+                if (!groups.TryGetValue(name, out var group)) groups.Add(name, group = new());
+                group.Add(item);
+            }
+
+            var result = new Dictionary<ModularAvatarMenuItem, (AnimatorControllerParameterType, int?, bool)>();
+            foreach (var (name, items) in groups)
+            {
+                var declaration = MenuItemPreviewCondition.GetAmbientParameterAtRoot(context, root, name);
+                if (declaration.HasValue)
+                {
+                    var type = declaration.Value.Type switch
+                    {
+                        ParameterSyncType.Bool => AnimatorControllerParameterType.Bool,
+                        ParameterSyncType.Int => AnimatorControllerParameterType.Int,
+                        _ => AnimatorControllerParameterType.Float
+                    };
+                    // The declaring provider owns the width and sync settings, not the menu.
+                    foreach (var item in items) result.Add(item, (type, null, true));
+                }
+                else
+                {
+                    var parameter = MenuItemParameterAllocator.Infer(name, items);
+                    foreach (var item in items) result.Add(item, (parameter.AnimatorType, parameter.NumericBitWidth, false));
+                }
+            }
+
+            return result;
+        }
+
+        private static string GeneratedName(ModularAvatarMenuItem item) =>
+            $"{ParameterAssignerPass.AUTOMATIC_PARAMETER_PREFIX}{item.gameObject.name}${item.GetEntityId()}";
     }
 
     [ParameterProviderFor(typeof(ModularAvatarParameters))]
