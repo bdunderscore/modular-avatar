@@ -22,23 +22,25 @@
  * SOFTWARE.
  */
 
-#if MA_VRCSDK3_AVATARS
+using System.Linq;
+using nadena.dev.ndmf.animator;
+using UnityEditor.Animations;
 
+#if MA_VRCSDK3_AVATARS
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 using nadena.dev.modular_avatar.editor.ErrorReporting;
 using nadena.dev.ndmf;
-using nadena.dev.ndmf.animator;
 using UnityEditor;
-using UnityEditor.Animations;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 using Object = UnityEngine.Object;
+#endif
 
 namespace nadena.dev.modular_avatar.core.editor
 {
+#if MA_VRCSDK3_AVATARS
     [DependsOnContext(typeof(AnimatorServicesContext))]
     internal class RemoveLayerPass : Pass<RemoveLayerPass>
     {
@@ -61,9 +63,11 @@ namespace nadena.dev.modular_avatar.core.editor
             }
         }
     }
+#endif
 
     internal class MergeAnimatorProcessor
     {
+#if MA_VRCSDK3_AVATARS
         private AnimatorServicesContext _asc;
 
         [InitializeOnLoadMethod]
@@ -143,22 +147,6 @@ namespace nadena.dev.modular_avatar.core.editor
             {
                 MergeSingle(context, controller, component, writeDefaults);
             }
-        }
-
-        internal static bool? AnalyzeLayerWriteDefaults(VirtualAnimatorController controller)
-        {
-            bool? writeDefaults = null;
-
-            var wdStateCounter = controller.Layers
-                .Where(l => l.StateMachine != null)
-                .Where(l => !IsWriteDefaultsRequiredLayer(l))
-                .SelectMany(l => l.StateMachine!.AllStates())
-                .Select(s => s.WriteDefaultValues)
-                .GroupBy(b => b)
-                .ToDictionary(g => g.Key, g => g.Count());
-
-            if (wdStateCounter.Count == 1) writeDefaults = wdStateCounter.First().Key;
-            return writeDefaults;
         }
 
         private void MergeSingle(BuildContext context, VirtualAnimatorController targetController,
@@ -267,6 +255,23 @@ namespace nadena.dev.modular_avatar.core.editor
 
             Object.DestroyImmediate(merge);
         }
+#endif
+
+        internal static bool? AnalyzeLayerWriteDefaults(VirtualAnimatorController controller)
+        {
+            bool? writeDefaults = null;
+
+            var wdStateCounter = controller.Layers
+                .Where(l => l.StateMachine != null)
+                .Where(l => !IsWriteDefaultsRequiredLayer(l))
+                .SelectMany(l => l.StateMachine!.AllStates())
+                .Select(s => s.WriteDefaultValues)
+                .GroupBy(b => b)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            if (wdStateCounter.Count == 1) writeDefaults = wdStateCounter.First().Key;
+            return writeDefaults;
+        }
 
         private static bool IsWriteDefaultsRequiredLayer(VirtualLayer virtualLayer)
         {
@@ -286,5 +291,3 @@ namespace nadena.dev.modular_avatar.core.editor
         }
     }
 }
-
-#endif

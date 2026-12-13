@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using Unity.Jobs;
 #if UNITY_EDITOR
 using UnityEditor;
+using UnityEngine;
 #endif
 
 #endregion
@@ -19,6 +20,8 @@ namespace nadena.dev.modular_avatar.core.armature_lock
 #pragma warning restore CS0067
 
 #if UNITY_EDITOR
+        internal static Func<Transform> GetPlaceholderTransform;
+
         [InitializeOnLoadMethod]
         private static void Init()
         {

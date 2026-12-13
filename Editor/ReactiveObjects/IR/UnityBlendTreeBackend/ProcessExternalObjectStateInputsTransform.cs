@@ -54,11 +54,6 @@ namespace nadena.dev.modular_avatar.core.editor.rc.Transformations
                     EditorCurveBinding.FloatCurve(path, typeof(GameObject), "m_IsActive"),
                     AnimationCurve.Constant(0, 1, obj.activeSelf ? 1 : 0)
                 );
-
-                context.BaseLayerClip.SetFloatCurve(
-                    EditorCurveBinding.FloatCurve("", typeof(Animator), param),
-                    AnimationCurve.Constant(0, 1, obj.activeSelf ? 1 : 0)
-                );
             }
 
             void WalkExpression(ref IExpression expr)

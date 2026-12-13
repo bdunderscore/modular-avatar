@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using nadena.dev.modular_avatar.core.editor.rc.Actions;
 using nadena.dev.modular_avatar.core.editor.rc.Conditions;
@@ -12,7 +13,10 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using VRC.Dynamics;
+using VRC.SDK3.Avatars.Components;
+using VRC.SDK3.Avatars.ScriptableObjects;
 using VRC.SDK3.Dynamics.Constraint.Components;
+using VRC.SDKBase;
 
 namespace nadena.dev.modular_avatar.core.editor.rc
 {
@@ -20,20 +24,105 @@ namespace nadena.dev.modular_avatar.core.editor.rc
     {
         internal const string BaseLayerName = "MA/RC Base";
         internal const string ApplyLayerName = "MA/RC Apply";
+        private const string UpdateWhenOffscreenProperty = "m_UpdateWhenOffscreen";
+        private static readonly string[] ScaleProperties = { "m_LocalScale.x", "m_LocalScale.y", "m_LocalScale.z" };
 
-        private readonly VirtualAnimatorController _fxController;
+        private readonly VRCAvatarDescriptor _descriptor;
         private readonly UnityBlendTreeBackend _inner;
-        public VRChatBlendTreeBackend(
-            VirtualAnimatorController fxController,
-            UnityBlendTreeBackend inner)
+        private readonly string? _nativeConstraintSmoothingProperty;
+        private static bool _forceLegacyConstraintSmoothing;
+
+        internal VirtualBlendTree BaseBlendTree => _inner.BaseLayerTree;
+        internal bool HasBaseTreeWork => _inner.HasBaseTreeWork;
+
+        internal VirtualAnimatorController FX { get; }
+
+        // Runs a synchronous test build without changing the default for later builds.
+        internal static void WithLegacyConstraintSmoothing(bool forceLegacy, Action build)
         {
-            _fxController = fxController ?? throw new ArgumentNullException(nameof(fxController));
+            var previous = _forceLegacyConstraintSmoothing;
+            _forceLegacyConstraintSmoothing = forceLegacy;
+            try
+            {
+                build();
+            }
+            finally
+            {
+                _forceLegacyConstraintSmoothing = previous;
+            }
+        }
+
+        public VRCExpressionParameters.Parameter[] ExtraSyncParams
+        {
+            get
+            {
+                if (_syncInitParam == null) return Array.Empty<VRCExpressionParameters.Parameter>();
+
+                return new[]
+                {
+                    new VRCExpressionParameters.Parameter
+                    {
+                        name = _syncInitParam,
+                        valueType = VRCExpressionParameters.ValueType.Bool,
+                        defaultValue = 0,
+                        networkSynced = true,
+                        saved = false
+                    }
+                };
+            }
+        }
+        
+        public VRChatBlendTreeBackend(
+            VRCAvatarDescriptor descriptor,
+            VirtualAnimatorController fxController,
+            UnityBlendTreeBackend inner
+        )
+        {
+            _descriptor = descriptor;
+            FX = fxController ?? throw new ArgumentNullException(nameof(fxController));
             _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+#if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
+            if (!_forceLegacyConstraintSmoothing)
+            {
+                _nativeConstraintSmoothingProperty = nameof(VRCConstraintBase.SmoothingFactor);
+                _inner._effectProcessors.Add(new ConstraintSmoothingProcessor(this));
+            }
+#else
+            _nativeConstraintSmoothingProperty = null;
+#endif
+            _inner._effectProcessors.Add(new DeltaTimeProcessor(this));
         }
 
         public void PreprocessGraph(ReactionGraph graph)
         {
             if (graph == null) throw new ArgumentNullException(nameof(graph));
+
+            // Replace any unselected menu item parameters with the expression parameter values - or 0, if
+            // all else fails
+            var expParams = _descriptor.expressionParameters;
+            var parameters = graph.Parameters;
+            if (expParams != null && expParams.parameters != null)
+            {
+                foreach (var param in expParams.parameters)
+                {
+                    if (parameters.HasParameter(param.name) && Mathf.Approximately(
+                            parameters.GetParameterInitialValue(param.name),
+                            ControlCondition.UnselectedMenuItemInitialValue)
+                       )
+                    {
+                        parameters.SetParameterInitialValue(param.name, param.defaultValue);
+                    }
+                }
+            }
+
+            foreach (var p in parameters.ParameterDefaults.ToList())
+            {
+                if (Mathf.Approximately(p.Value, ControlCondition.UnselectedMenuItemInitialValue))
+                {
+                    parameters.SetParameterInitialValue(p.Key, 0);
+                }
+            }
+            
             // Audio handling requires the original semantic active-state actions. Do this before
             // the Unity backend imports externally animated object state.
             PreprocessControlledAudioSources(graph);
@@ -81,6 +170,14 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                         group => group.Key,
                         group => group.SelectMany(pair => pair.Value).ToList());
 
+                if (plan.Count > 0)
+                {
+                    // Restore the renderer's original setting whenever no NaN branch is selected.
+                    var path = _inner.ObjectPathRemapper.GetVirtualPathForObject(renderer.gameObject);
+                    var binding = EditorCurveBinding.FloatCurve(path, typeof(SkinnedMeshRenderer), UpdateWhenOffscreenProperty);
+                    _inner.BaseLayerClip.SetFloatCurve(binding,
+                        AnimationCurve.Constant(0, 1, renderer.updateWhenOffscreen ? 1f : 0f));
+                }
                 AddInitialConstraints(generatedBonesByTarget, initiallyActiveEffects);
                 RemoveMeshSectionEffects(graph, targetSelectors.Keys, plannedTargets, generatedBonesByTarget);
             }
@@ -174,8 +271,8 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                     if (effect is HideMeshSection hide && targets.Contains(hide.Target))
                     {
                         if (plannedTargets.Contains(hide.Target))
-                            replacementEffects.AddRange(CreateNaNimationFloatActions(
-                                hide.Target.Renderer,
+                            replacementEffects.Add(CreateNaNimationFloatActionGroup(
+                                hide.Target,
                                 generatedBones![hide.Target],
                                 hide.ShouldHide));
                         continue;
@@ -193,24 +290,28 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             }
         }
 
-        private static IEnumerable<IAction> CreateNaNimationFloatActions(
-            SkinnedMeshRenderer renderer,
-            IEnumerable<GameObject> bones,
+        private static IAction CreateNaNimationFloatActionGroup(
+            MeshSectionTarget target,
+            List<GameObject> bones,
             bool shouldHide)
         {
+            var actions = new List<IAction>(bones.Count * ScaleProperties.Length + (shouldHide ? 1 : 0));
+            var scale = shouldHide ? float.NaN : 1f;
             foreach (var bone in bones)
             {
-                foreach (var dimension in new[] { "x", "y", "z" })
+                foreach (var property in ScaleProperties)
                 {
-                    yield return new FloatPropAction(
-                        new PropertyTarget(bone.transform, $"m_LocalScale.{dimension}"),
-                        shouldHide ? float.NaN : 1f);
+                    actions.Add(new FloatPropAction(new PropertyTarget(bone.transform, property), scale));
                 }
             }
 
-            yield return new FloatPropAction(
-                new PropertyTarget(renderer, "m_UpdateWhenOffscreen"),
-                0f);
+            var offscreenTarget = new PropertyTarget(target.Renderer, UpdateWhenOffscreenProperty);
+            if (shouldHide)
+            {
+                actions.Add(new FloatPropAction(offscreenTarget, 0f));
+            }
+
+            return new TargetKeyOverride(target, actions, groupingKey: offscreenTarget);
         }
 
         private void AddInitialConstraints(
@@ -290,21 +391,324 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             _inner.SetParameterInitialValue(name, value);
         }
 
+
+        private readonly struct ReactiveMoveEntry
+        {
+            internal ReactionNode Node { get; }
+            internal ReactiveMoveAction Action { get; }
+
+            internal ReactiveMoveEntry(ReactionNode node, ReactiveMoveAction action)
+            {
+                Node = node;
+                Action = action;
+            }
+        }
+
+        private sealed class ReactiveMoveConstraint
+        {
+            internal VRCConstraintBase Constraint { get; }
+            internal IReadOnlyList<ReactiveMoveEntry> Sources { get; }
+
+            internal ReactiveMoveConstraint(
+                VRCConstraintBase constraint,
+                IReadOnlyList<ReactiveMoveEntry> sources
+            )
+            {
+                Constraint = constraint;
+                Sources = sources;
+            }
+        }
+
+        private void LowerReactiveMoves(ReactionGraph graph)
+        {
+            var entries = new List<ReactiveMoveEntry>();
+
+            foreach (var node in graph.Nodes)
+            {
+                foreach (var effect in node.Effects)
+                {
+                    if (effect is ReactiveMoveAction action)
+                        entries.Add(new ReactiveMoveEntry(node, action));
+                }
+            }
+
+            var prependActions = new List<ReactionNode>();
+
+            foreach (var targetGroup in entries.GroupBy(entry => entry.Action.ToMove))
+            {
+                var constraints = CreateReactiveMoveConstraints(
+                    targetGroup.Key,
+                    targetGroup.ToList()
+                );
+
+                foreach (var constraint in constraints)
+                {
+                    var sourceToIndex = constraint.Constraint.Sources
+                        .Select((source, index) => (source.SourceTransform, Index: index))
+                        .ToDictionary(pair => pair.SourceTransform, pair => pair.Index);
+                    var baselineProps = ConstraintProperties(constraint.Constraint, 0f, 0f);
+                    var anyHasTransitionTime = constraint.Sources.Any(source =>
+                        !source.Action.FixToWorld && source.Action.TransitionTime > 0);
+
+                    if (anyHasTransitionTime)
+                    {
+                        var resetProperty = _nativeConstraintSmoothingProperty ?? SourceWeightProperty(0);
+                        var baseline = new ReactionNode(
+                            new Constant(true),
+                            new VRCConstraintAction(
+                                constraint.Constraint,
+                                0,
+                                null,
+                                resetProperty
+                            )
+                            {
+                                ConstProps = baselineProps
+                            }
+                        )
+                        {
+                            Priority = int.MinValue
+                        };
+                        prependActions.Add(baseline);
+
+                        foreach (var trigger in constraint.Sources)
+                        {
+                            var action = trigger.Action;
+                            if (action.FixToWorld)
+                            {
+                                trigger.Node.Effects.Add(new VRCConstraintAction(
+                                    constraint.Constraint,
+                                    0,
+                                    null,
+                                    resetProperty
+                                )
+                                {
+                                    ConstProps = ConstraintProperties(constraint.Constraint, 1f, 1f)
+                                });
+                                continue;
+                            }
+
+                            if (action.WhereTo == null)
+                            {
+                                trigger.Node.Effects.Add(new VRCConstraintAction(
+                                    constraint.Constraint,
+                                    0,
+                                    null,
+                                    resetProperty
+                                )
+                                {
+                                    ConstProps = baselineProps
+                                });
+                                continue;
+                            }
+
+                            var sourceIndex = sourceToIndex[action.WhereTo];
+                            trigger.Node.Effects.Add(new VRCConstraintAction(
+                                constraint.Constraint,
+                                action.TransitionTime,
+                                SourceWeightProperty(sourceIndex),
+                                resetProperty
+                            )
+                            {
+                                ConstProps = ConstraintProperties(constraint.Constraint, 1f, 0f)
+                                    .Remove(SourceWeightProperty(sourceIndex))
+                            });
+                        }
+                    }
+                    else
+                    {
+                        var baseline = new ReactionNode(new Constant(true))
+                        {
+                            Priority = int.MinValue
+                        };
+                        foreach (var (property, value) in baselineProps)
+                        {
+                            baseline.Effects.Add(new FloatPropAction(
+                                new PropertyTarget(constraint.Constraint, property), value));
+                        }
+
+                        prependActions.Add(baseline);
+
+                        foreach (var trigger in constraint.Sources)
+                        {
+                            var action = trigger.Action;
+                            if (action.WhereTo == null && !action.FixToWorld)
+                            {
+                                foreach (var (property, value) in baselineProps)
+                                {
+                                    trigger.Node.Effects.Add(new FloatPropAction(
+                                        new PropertyTarget(constraint.Constraint, property), value));
+                                }
+                                continue;
+                            }
+
+                            var values = ConstraintProperties(
+                                constraint.Constraint,
+                                1f,
+                                action.FixToWorld ? 1f : 0f
+                            );
+                            if (!action.FixToWorld)
+                            {
+                                values = values.SetItem(
+                                    SourceWeightProperty(sourceToIndex[action.WhereTo!]),
+                                    1f
+                                );
+                            }
+
+                            foreach (var (property, value) in values)
+                            {
+                                trigger.Node.Effects.Add(new FloatPropAction(
+                                    new PropertyTarget(constraint.Constraint, property), value));
+                            }
+                        }
+                    }
+                }
+            }
+
+            graph.Nodes.InsertRange(0, prependActions);
+        }
+
+        private static ImmutableDictionary<string, float> ConstraintProperties(
+            VRCConstraintBase constraint,
+            float globalWeight,
+            float freezeToWorld
+        )
+        {
+            var properties = ImmutableDictionary<string, float>.Empty
+                .Add("GlobalWeight", globalWeight)
+                .Add("FreezeToWorld", freezeToWorld);
+            for (var sourceIndex = 0; sourceIndex < constraint.Sources.Count; sourceIndex++)
+                properties = properties.Add(SourceWeightProperty(sourceIndex), 0f);
+            return properties;
+        }
+
+        private IReadOnlyList<ReactiveMoveConstraint> CreateReactiveMoveConstraints(
+            Transform toMove,
+            IReadOnlyList<ReactiveMoveEntry> moves
+        )
+        {
+            var constraints = new List<ReactiveMoveConstraint>();
+
+            if (moves.Any(move => move.Action.SetsPosition))
+            {
+                var positionMoves = moves.Where(move => move.Action.SetsPosition).ToList();
+                var positionConstraint = toMove.gameObject.AddComponent<VRCPositionConstraint>();
+                positionConstraint.PositionAtRest = toMove.localPosition;
+                positionConstraint.PositionOffset = Vector3.zero;
+                positionConstraint.AffectsPositionX = true;
+                positionConstraint.AffectsPositionY = true;
+                positionConstraint.AffectsPositionZ = true;
+                var positionReactiveConstraint = AddSources(positionConstraint, positionMoves);
+                ConfigureConstraint(positionConstraint);
+                constraints.Add(positionReactiveConstraint);
+            }
+
+            if (moves.Any(move => move.Action.SetsRotation))
+            {
+                var rotationMoves = moves.Where(move => move.Action.SetsRotation).ToList();
+                var rotationConstraint = toMove.gameObject.AddComponent<VRCRotationConstraint>();
+                rotationConstraint.RotationAtRest = toMove.localEulerAngles;
+                rotationConstraint.RotationOffset = Vector3.zero;
+                rotationConstraint.AffectsRotationX = true;
+                rotationConstraint.AffectsRotationY = true;
+                rotationConstraint.AffectsRotationZ = true;
+                var rotationReactiveConstraint = AddSources(rotationConstraint, rotationMoves);
+                ConfigureConstraint(rotationConstraint);
+                constraints.Add(rotationReactiveConstraint);
+            }
+
+            if (moves.Any(move => move.Action.SetsScale))
+            {
+                var scaleMoves = moves.Where(move => move.Action.SetsScale).ToList();
+                var scaleConstraint = toMove.gameObject.AddComponent<VRCScaleConstraint>();
+                scaleConstraint.ScaleAtRest = toMove.localScale;
+                scaleConstraint.ScaleOffset = Vector3.one;
+                scaleConstraint.AffectsScaleX = true;
+                scaleConstraint.AffectsScaleY = true;
+                scaleConstraint.AffectsScaleZ = true;
+                var scaleReactiveConstraint = AddSources(scaleConstraint, scaleMoves);
+                ConfigureConstraint(scaleConstraint);
+                constraints.Add(scaleReactiveConstraint);
+            }
+
+            return constraints;
+        }
+
+
+        private static void ConfigureConstraint(VRCConstraintBase constraint)
+        {
+            constraint.IsActive = true;
+            constraint.Locked = true;
+            constraint.GlobalWeight = 0;
+            constraint.SolveInLocalSpace = false;
+        }
+
+        private ReactiveMoveConstraint AddSources(VRCConstraintBase constraint, List<ReactiveMoveEntry> moves)
+        {
+            if (_nativeConstraintSmoothingProperty == null &&
+                moves.Any(move => !move.Action.FixToWorld && move.Action.TransitionTime > 0))
+            {
+                constraint.Sources.Add(new VRCConstraintSource
+                {
+                    SourceTransform = constraint.transform,
+                    Weight = 0,
+                    ParentPositionOffset = Vector3.zero,
+                    ParentRotationOffset = Vector3.zero
+                });
+            }
+
+            foreach (var target in moves.Select(source => source.Action.WhereTo).Where(target => target != null)
+                         .Distinct())
+            {
+                constraint.Sources.Add(new VRCConstraintSource
+                {
+                    SourceTransform = target,
+                    Weight = 0,
+                    ParentPositionOffset = Vector3.zero,
+                    ParentRotationOffset = Vector3.zero
+                });
+            }
+
+            return new ReactiveMoveConstraint(constraint, moves);
+        }
+
+        private static string SourceWeightProperty(int sourceIndex)
+        {
+            return sourceIndex < 16
+                ? $"Sources.source{sourceIndex}.Weight"
+                : $"Sources.overflowList.Array.data[{sourceIndex - 16}].Weight";
+        }
+
         public void Build(ReactionGraph graph)
         {
             if (graph == null) throw new ArgumentNullException(nameof(graph));
 
             PreprocessMeshSections(graph);
+            LowerReactiveMoves(graph);
             _inner.Build(graph);
-            if (!_inner.HasGeneratedOutput) return;
+            if (!_inner.HasApplyTreeWork && _syncInitParam == null) return;
+            
+            var applyState = InstallLayer(ApplyLayerName, 1, "Apply", _inner.RootTree);
 
-            InstallLayer(BaseLayerName, int.MinValue, "Base", _inner.BaseLayerTree);
-            InstallLayer(ApplyLayerName, 1, "Apply", _inner.RootTree);
+            if (_syncInitParam != null)
+            {
+                var driver = ScriptableObject.CreateInstance<VRCAvatarParameterDriver>();
+                driver.parameters = new List<VRC_AvatarParameterDriver.Parameter>
+                {
+                    new()
+                    {
+                        name = _syncInitParam,
+                        value = 1,
+                        type = VRC_AvatarParameterDriver.ChangeType.Set
+                    }
+                };
+
+                applyState.Behaviours = ImmutableList<StateMachineBehaviour>.Empty.Add(driver);
+            }
         }
 
-        private void InstallLayer(string layerName, int priority, string stateName, VirtualMotion motion)
+        private VirtualState InstallLayer(string layerName, int priority, string stateName, VirtualMotion motion)
         {
-            var layer = _fxController.AddLayer(new LayerPriority(priority), layerName);
+            var layer = FX.AddLayer(new LayerPriority(priority), layerName);
             layer.BlendingMode = AnimatorLayerBlendingMode.Override;
             layer.DefaultWeight = 1;
 
@@ -313,6 +717,118 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             var state = stateMachine.AddState(stateName);
             stateMachine.DefaultState = state;
             state.Motion = motion;
+            state.WriteDefaultValues = true;
+
+            return state;
+        }
+
+        private string? _syncInitParam, _syncInitCounter;
+
+        public string SyncInitParam
+        {
+            get
+            {
+                if (_syncInitParam == null)
+                {
+                    _syncInitParam = "__MA/SyncInit";
+                    _inner.EnsureParameterPresent(_syncInitParam);
+                    _syncInitCounter = "__MA/SyncInit/Counter";
+                    _inner.EnsureParameterPresent(_syncInitCounter);
+                    CreateSyncInitTree();
+                }
+
+                return _syncInitCounter!;
+            }
+        }
+
+        private void CreateSyncInitTree()
+        {
+            var addToSyncCounter = VirtualClip.Create("AddToSyncCounter");
+            addToSyncCounter.SetFloatCurve(
+                EditorCurveBinding.FloatCurve("", typeof(Animator), _syncInitCounter),
+                AnimationCurve.Constant(0, 1, 1)
+            );
+            
+            _inner.BaseLayerTree.Children = _inner.BaseLayerTree.Children
+                .Add(new()
+                {
+                    Motion = addToSyncCounter,
+                    DirectBlendParameter = _syncInitParam!
+                })
+                .Add(new()
+                {
+                    Motion = addToSyncCounter,
+                    DirectBlendParameter = _syncInitCounter!
+                });
+        }
+
+        private string? _deltaTimeParam;
+
+        internal string DeltaTimeParam => _deltaTimeParam ??= BuildDeltaTimeLayers();
+
+        public ObjectPathRemapper ObjectPathRemapper => _inner.ObjectPathRemapper;
+
+        private string BuildDeltaTimeLayers()
+        {
+            var elapsedTimeParam = _inner.AddUniqueParameter("MA/RC/ElapsedTime", 0);
+            var delayElapsedTime = _inner.AddUniqueParameter("MA/RC/ElapsedTime/Delay", 0);
+            var deltaTimeParam = _inner.AddUniqueParameter("MA/RC/DeltaTime", 0);
+
+            var elapsedTimeClip = VirtualClip.Create("Elapsed time");
+            elapsedTimeClip.SetFloatCurve(
+                EditorCurveBinding.FloatCurve("", typeof(Animator), elapsedTimeParam),
+                AnimationCurve.Linear(0, 0, 1_000_000, 1_000_000)
+            );
+            var settings = elapsedTimeClip.Settings;
+            settings.loopTime = true;
+            elapsedTimeClip.Settings = settings;
+
+            var deltaPositive = VirtualClip.Create("DeltaPos");
+            deltaPositive.SetFloatCurve(
+                EditorCurveBinding.FloatCurve("", typeof(Animator), deltaTimeParam),
+                AnimationCurve.Constant(0, 1, 1)
+            );
+            var deltaNegative = VirtualClip.Create("DeltaNeg");
+            deltaNegative.SetFloatCurve(
+                EditorCurveBinding.FloatCurve("", typeof(Animator), deltaTimeParam),
+                AnimationCurve.Constant(0, 1, -1)
+            );
+            var delay = VirtualClip.Create("Delay");
+            delay.SetFloatCurve(
+                EditorCurveBinding.FloatCurve("", typeof(Animator), delayElapsedTime),
+                AnimationCurve.Constant(0, 1, 1)
+            );
+
+            var bt = VirtualBlendTree.Create("RC DeltaTime");
+            bt.BlendType = BlendTreeType.Direct;
+            bt.Children = ImmutableList<VirtualBlendTree.VirtualChildMotion>.Empty
+                .Add(new VirtualBlendTree.VirtualChildMotion
+                {
+                    DirectBlendParameter = UnityBlendTreeBackend.ALWAYS_ONE,
+                    Motion = elapsedTimeClip
+                })
+                .Add(new VirtualBlendTree.VirtualChildMotion
+                {
+                    DirectBlendParameter = elapsedTimeParam,
+                    Motion = delay
+                })
+                .Add(new VirtualBlendTree.VirtualChildMotion
+                {
+                    DirectBlendParameter = elapsedTimeParam,
+                    Motion = deltaPositive
+                })
+                .Add(new VirtualBlendTree.VirtualChildMotion
+                {
+                    DirectBlendParameter = delayElapsedTime,
+                    Motion = deltaNegative
+                });
+
+            _inner.RootTree.Children = _inner.RootTree.Children.Add(new VirtualBlendTree.VirtualChildMotion
+            {
+                DirectBlendParameter = UnityBlendTreeBackend.ALWAYS_ONE,
+                Motion = bt
+            });
+            return deltaTimeParam;
         }
     }
 }

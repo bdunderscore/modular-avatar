@@ -36,33 +36,27 @@ namespace nadena.dev.modular_avatar.editor.version
                 {
                     case ObjectChangeKind.ChangeGameObjectOrComponentProperties:
                     {
-                        Object changedObject = null;
                         stream.GetChangeGameObjectOrComponentPropertiesEvent(
                             i, out var changeEvent);
 
 #if UNITY_6000_5_OR_NEWER
-                        changedObject =
-                            EditorUtility.EntityIdToObject(changeEvent.entityId);
+                        var changedObject = EditorUtility.EntityIdToObject(changeEvent.entityId);
 #else
-                        changedObject =
-                            EditorUtility.InstanceIDToObject(changeEvent.instanceId);
+                        var changedObject = EditorUtility.InstanceIDToObject(changeEvent.instanceId);
 #endif
-                        changed.Add(changedObject);
+                        if (changedObject != null) changed.Add(changedObject);
                         break;
                     }
                     case ObjectChangeKind.CreateGameObjectHierarchy:
                     {
-                        Object createdObject = null;
                         stream.GetCreateGameObjectHierarchyEvent(i, out var createEvent);
 
 #if UNITY_6000_5_OR_NEWER
-                        createdObject =
-                            EditorUtility.EntityIdToObject(createEvent.entityId);
+                        var createdObject = EditorUtility.EntityIdToObject(createEvent.entityId);
 #else
-                        createdObject =
-                            EditorUtility.InstanceIDToObject(createEvent.instanceId);
+                        var createdObject = EditorUtility.InstanceIDToObject(createEvent.instanceId);
 #endif
-                        created.Add(createdObject);
+                        if (createdObject != null) created.Add(createdObject);
                         break;
                     }
                 }

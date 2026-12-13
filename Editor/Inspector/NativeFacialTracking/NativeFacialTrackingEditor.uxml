@@ -1,0 +1,39 @@
+<UXML xmlns:ui="UnityEngine.UIElements" xmlns:ed="UnityEditor.UIElements" xmlns:ma="nadena.dev.modular_avatar.core.editor">
+    <ui:VisualElement name="overrides" class="nft-section">
+        <ui:Label text="native_facial_tracking.overrides" class="nft-section-title ndmf-tr" />
+        <ui:Toggle binding-path="m_moveLipSyncToViseme" label="native_facial_tracking.move_lip_sync" class="ndmf-tr unity-base-field__aligned" />
+        <ui:Toggle binding-path="m_useAllTrackingKeys" label="native_facial_tracking.use_all_keys" class="ndmf-tr unity-base-field__aligned" />
+        <ed:PropertyField name="eye-gaze" binding-path="m_eyeGaze" label="native_facial_tracking.eye_gaze" class="ndmf-tr" />
+        <ed:PropertyField name="viseme-dampen" binding-path="m_visemeDampen" label="native_facial_tracking.viseme_dampen" class="ndmf-tr" />
+        <ui:Slider name="viseme-dampen-amount" binding-path="m_visemeDampenAmount" low-value="0" high-value="1"
+                   show-input-field="true" label="native_facial_tracking.viseme_dampen_amount" class="ndmf-tr unity-base-field__aligned" />
+        <ui:HelpBox name="viseme-dampen-prerequisites" text="native_facial_tracking.viseme_dampen_prerequisites"
+                    message-type="Info" class="nft-hidden ndmf-tr" />
+        <ui:Toggle binding-path="m_clearBaseConfiguration" label="native_facial_tracking.clear_base" class="ndmf-tr unity-base-field__aligned" />
+    </ui:VisualElement>
+    <ui:VisualElement name="meshes" class="nft-section">
+        <ui:Label text="native_facial_tracking.meshes" class="nft-section-title ndmf-tr" />
+        <ui:ListView name="mesh-list" />
+        <ui:VisualElement name="mesh-details" class="native-facial-tracking-row" />
+    </ui:VisualElement>
+    <ui:VisualElement name="blendshape-sets" class="nft-section nft-section-box">
+        <ui:VisualElement name="set-list-container">
+            <ui:Label name="set-list-label" text="native_facial_tracking.blendshape_sets" class="nft-section-title ndmf-tr" />
+            <ui:ListView name="set-list" />
+        </ui:VisualElement>
+        <ui:VisualElement name="set-details" class="native-facial-tracking-row" />
+    </ui:VisualElement>
+    <ui:VisualElement name="parameter-behaviors" class="nft-section nft-section-box">
+        <ui:Label text="native_facial_tracking.parameter_behaviors" class="nft-section-title ndmf-tr" />
+        <ui:ListView name="behavior-list" />
+        <ui:VisualElement name="behavior-details" class="native-facial-tracking-row" />
+    </ui:VisualElement>
+    <ui:VisualElement name="descriptor-copy" class="nft-section">
+        <ui:Label text="native_facial_tracking.descriptor_copy" class="nft-section-title ndmf-tr" />
+        <ui:HelpBox name="copy-unavailable" text="native_facial_tracking.copy_unavailable" message-type="Info" class="ndmf-tr" />
+        <ui:HelpBox name="copy-feedback" message-type="Warning" class="nft-hidden" />
+        <ui:Button name="copy-from" text="native_facial_tracking.copy_from" class="ndmf-tr" />
+        <ui:Button name="copy-to" text="native_facial_tracking.copy_to" class="ndmf-tr" />
+    </ui:VisualElement>
+    <ma:LanguageSwitcherElement />
+</UXML>

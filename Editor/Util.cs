@@ -25,9 +25,12 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using nadena.dev.modular_avatar.core.armature_lock;
+using nadena.dev.ndmf.preview;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
 namespace nadena.dev.modular_avatar.core.editor
@@ -35,14 +38,53 @@ namespace nadena.dev.modular_avatar.core.editor
     [InitializeOnLoad]
     internal static class Util
     {
+        private static Transform _armatureLockPlaceholder;
+
         static Util()
         {
             RuntimeUtil.delayCall = (cb) => EditorApplication.delayCall += cb.Invoke;
+            UpdateLoopController.GetPlaceholderTransform = GetArmatureLockPlaceholder;
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state == PlayModeStateChange.EnteredEditMode && _armatureLockPlaceholder != null)
+                {
+                    MoveArmatureLockPlaceholderToPreviewScene();
+                }
+            };
+            AssemblyReloadEvents.beforeAssemblyReload += () =>
+            {
+                if (_armatureLockPlaceholder != null) Object.DestroyImmediate(_armatureLockPlaceholder.gameObject);
+            };
 
             EditorApplication.hierarchyChanged += () => { RuntimeUtil.InvokeHierarchyChanged(); };
 
             EditorApplication.update += DisableMAGizmoIcons;
             EditorApplication.update += RuntimeUtil.InvokeOnUpdate;
+        }
+
+        private static Transform GetArmatureLockPlaceholder()
+        {
+            if (_armatureLockPlaceholder == null)
+            {
+                _armatureLockPlaceholder = new GameObject("Armature Lock Placeholder")
+                {
+                    hideFlags = HideFlags.DontSave | HideFlags.HideInHierarchy
+                }.transform;
+                MoveArmatureLockPlaceholderToPreviewScene();
+            }
+
+            return _armatureLockPlaceholder;
+        }
+
+        private static void MoveArmatureLockPlaceholderToPreviewScene()
+        {
+            // NDMF can close its scene before the final ExitingEditMode lock update.
+            var scene = NDMFPreviewSceneManager.GetPreviewScene();
+            var placeholder = _armatureLockPlaceholder.gameObject;
+            if (scene.IsValid() && placeholder.scene != scene)
+            {
+                SceneManager.MoveGameObjectToScene(placeholder, scene);
+            }
         }
 
         // From Acegikmo http://answers.unity.com/answers/1722605/view.html

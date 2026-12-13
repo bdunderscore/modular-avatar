@@ -1,0 +1,38 @@
+{
+  "name": "nadena.dev.modular-avatar.tests.inspector.vrchat.nativeft",
+  "rootNamespace": "",
+  "references": [
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "nadena.dev.modular-avatar.tests",
+    "nadena.dev.modular-avatar.core",
+    "nadena.dev.modular-avatar.core.editor",
+    "nadena.dev.modular-avatar.test.shared",
+    "VRC.SDK3A",
+    "VRC.SDKBase",
+    "nadena.dev.ndmf",
+    "nadena.dev.ndmf.runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.vrchat.avatars",
+      "expression": "3.10.6",
+      "define": "MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -139,7 +139,7 @@ namespace nadena.dev.modular_avatar.core.editor
         }
 
         private SerializedProperty? _axis;
-        private SerializedProperty? _center;
+        private SerializedProperty _center = null!; // Assigned by OnEnable before scene editing.
 
         private VisualElement? _root;
 

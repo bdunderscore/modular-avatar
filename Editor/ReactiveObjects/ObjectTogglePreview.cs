@@ -74,7 +74,7 @@ namespace nadena.dev.modular_avatar.core.editor
 
                 if (overrideEnabled != currentlyEnabled)
                 {
-                    yield return RenderGroup.For(renderer).WithData(overrideEnabled);
+                    yield return RenderGroup.For(renderer).WithData(overrideEnabled, EqualityComparer<bool>.Default);
                 }
             }
         }

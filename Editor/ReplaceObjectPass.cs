@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using nadena.dev.modular_avatar.editor.ErrorReporting;
 using nadena.dev.ndmf.animator;
 using UnityEditor;
@@ -39,39 +38,7 @@ namespace nadena.dev.modular_avatar.core.editor
             // Build an index of object references within the avatar that we might need to fix
             Dictionary<UnityObject, List<Reference>> refIndex = BuildReferenceIndex();
 
-            Dictionary<GameObject, (ModularAvatarReplaceObject, GameObject)> replacements
-                = new Dictionary<GameObject, (ModularAvatarReplaceObject, GameObject)>();
-
-            foreach (var component in replacementComponents)
-            {
-                var targetObject = component.targetObject?.Get(avatarRootTransform);
-
-                if (targetObject == null)
-                {
-                    BuildReport.LogFatal("error.replace_object.null_target", new string[0],
-                        component, targetObject);
-                    UnityObject.DestroyImmediate(component.gameObject);
-                    continue;
-                }
-
-                if (component.transform.GetComponentsInParent<Transform>().Contains(targetObject.transform))
-                {
-                    BuildReport.LogFatal("error.replace_object.parent_of_target", new string[0],
-                        component, targetObject);
-                    UnityObject.DestroyImmediate(component.gameObject);
-                    continue;
-                }
-
-                if (replacements.TryGetValue(targetObject, out var existingReplacement))
-                {
-                    BuildReport.LogFatal("error.replace_object.replacing_replacement", new string[0],
-                        component, existingReplacement.Item1);
-                    UnityObject.DestroyImmediate(component);
-                    continue;
-                }
-
-                replacements[targetObject] = (component, component.gameObject);
-            }
+            var replacements = CollectReplacements(avatarRootTransform, replacementComponents);
 
             // Execute replacement. For now, we reparent children.
             // TODO: Handle replacing recursively.
@@ -79,7 +46,7 @@ namespace nadena.dev.modular_avatar.core.editor
             foreach (var kvp in replacements)
             {
                 var original = kvp.Key;
-                var replacement = kvp.Value.Item2;
+                var replacement = kvp.Value.gameObject;
 
                 replacement.transform.SetParent(original.transform.parent, true);
                 var siblingIndex = original.transform.GetSiblingIndex();
@@ -105,23 +72,11 @@ namespace nadena.dev.modular_avatar.core.editor
                         continue;
                     }
 
-                    UnityObject newValue = null;
-                    if (component is GameObject)
-                    {
-                        newValue = replacement;
-                    }
-                    else
-                    {
-                        var replacementCandidates = replacement.GetComponents(component.GetType());
-
-                        if (replacementCandidates.Length > index)
-                        {
-                            newValue = replacementCandidates[index];
-                        }
-                    }
+                    var newValue = GetReplacementReference(component, replacement, index);
 
                     foreach (var reference in references)
                     {
+                        if (reference.Source == null) continue;
                         SerializedObject so = new SerializedObject(reference.Source);
                         SerializedProperty prop = so.FindProperty(reference.PropPath);
                         prop.objectReferenceValue = newValue;
@@ -138,13 +93,58 @@ namespace nadena.dev.modular_avatar.core.editor
             }
         }
 
-        private IEnumerable<(UnityObject, int)> GetIndexedComponents(GameObject original)
+        private static Dictionary<GameObject, ModularAvatarReplaceObject> CollectReplacements(Transform avatarRoot,
+            ModularAvatarReplaceObject[] components)
+        {
+            var replacements = new Dictionary<GameObject, ModularAvatarReplaceObject>();
+            foreach (var component in components)
+            {
+                if (component == null) continue;
+
+                var targetObject = component.targetObject?.Get(avatarRoot);
+                if (targetObject == null)
+                {
+                    BuildReport.LogFatal("error.replace_object.null_target", new string[0], component, targetObject);
+                    UnityObject.DestroyImmediate(component.gameObject);
+                    continue;
+                }
+
+                if (component.transform.IsChildOf(targetObject.transform))
+                {
+                    BuildReport.LogFatal("error.replace_object.parent_of_target", new string[0], component, targetObject);
+                    UnityObject.DestroyImmediate(component.gameObject);
+                    continue;
+                }
+
+                if (replacements.TryGetValue(targetObject, out var existingReplacement))
+                {
+                    BuildReport.LogFatal("error.replace_object.replacing_replacement", new string[0],
+                        component, existingReplacement);
+                    UnityObject.DestroyImmediate(component);
+                    continue;
+                }
+
+                replacements.Add(targetObject, component);
+            }
+
+            return replacements;
+        }
+
+        private static UnityObject GetReplacementReference(UnityObject original, GameObject replacement, int index)
+        {
+            if (original is GameObject) return replacement;
+            var candidates = replacement.GetComponents(original.GetType());
+            return index < candidates.Length ? candidates[index] : null;
+        }
+
+        private static IEnumerable<(UnityObject, int)> GetIndexedComponents(GameObject original)
         {
             yield return (original, -1);
 
             Dictionary<Type, int> componentTypeIndex = new Dictionary<Type, int>();
             foreach (var component in original.GetComponents<Component>())
             {
+                if (component == null) continue;
                 if (!componentTypeIndex.TryGetValue(component.GetType(), out int index))
                 {
                     index = 0;

@@ -47,11 +47,11 @@ namespace nadena.dev.modular_avatar.core.editor
             foreach (var property in analysis.Shapes.Values)
             {
                 var activeAction = property.actionGroups.LastOrDefault(r => r.InitiallyActive)?.Action;
-                if (activeAction is not HideMeshSection { ShouldHide: true } hide ||
+                if (activeAction is not HideMeshSection { Selector: { } selector } hide ||
                     hide.Target.Renderer != renderer) continue;
                 if (hide.Target.Renderer.sharedMesh == null) continue;
 
-                filters = filters.Add(hide.Selector);
+                filters = filters.Add(selector);
             }
 
             return filters;

@@ -1,4 +1,4 @@
-{
+﻿{
   "test0.test_a": "test_a",
   "test0.test_b": "test_b",
   "boneproxy.foldout.advanced": "進階設定",
@@ -232,8 +232,6 @@
   "validation.merge_armature.target_is_child:hint": "Merge Armature 不能合併骨架到其自身。請將「合併目標」設定為其他物件。",
   "validation.platform_filter.mixed_include_exclude": "[MA-0013] 在 Platform Filter 元件中單一物件無法同時設為包含和排除平台。",
   "validation.platform_filter.mixed_include_exclude:description": "由於你正在使用「包含模式」，請嘗試只指定你想要包含的平台。",
-  "validation.legacy_vrcfury_warning": "[MA-1600] VRCFury 版本過舊，無法支援 Mesh Cutter 與 Shape Changer 的刪除模式",
-  "validation.legacy_vrcfury_warning:hint": "使用 Mesh Cutter 或 Shape Changer 的刪除模式時，需使用 VRCFury 1.1250.0 以上版本。請將 VRCFury 更新至最新版本。",
   "submenu_source.Children": "子物件",
   "submenu_source.MenuAsset": "角色控制選單資源 (Expressions Menu)",
   "menuitem.showcontents": "顯示選單內容",
@@ -366,8 +364,6 @@
   "ro_sim.effect_group.target_component.tooltip": "受到 Reactive Component 影響的元件",
   "ro_sim.effect_group.property": "屬性",
   "ro_sim.effect_group.property.tooltip": "受到 Reactive Component 影響的目標元件屬性",
-  "ro_sim.effect.shape_key": "形態鍵 {0}",
-  "ro_sim.effect.material_slot": "材質槽 {0}",
   "ro_sim.effect_group.value": "值",
   "ro_sim.effect_group.value.tooltip": "Reactive Component 啟用時，屬性將被設為此值",
   "ro_sim.effect_group.material": "材質",
@@ -452,7 +448,5 @@
   "validation.global_collider.no_global_colliders_available_vrc:hint": "請減少 MA Global Collider 元件的數量。",
   "validation.global_collider.manual_collider_overwrite": "多個 Global Collider 元件被手動設定為使用同個碰撞體。",
   "validation.global_collider.manual_collider_overwrite:description": "最後一個此類元件將會覆蓋先前元件。",
-  "error.parameter_assigner.value_out_of_range": "[MA-0025] 參數「{0}」分配到太多自動值",
-  "error.parameter_assigner.value_out_of_range:description": "參數「{0}」的自動值選單數量超過了 VRChat Int 值的範圍上限（0–255）。",
   "error.parameter_assigner.value_out_of_range:hint": "請減少使用此參數自動值的選單項目數量，或明確指定有效範圍內的數值。"
 }

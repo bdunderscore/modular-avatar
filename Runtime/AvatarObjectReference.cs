@@ -10,7 +10,6 @@ namespace nadena.dev.modular_avatar.core
     public class AvatarObjectReference
     {
         private static long HIERARCHY_CHANGED_SEQ = long.MinValue;
-        private long ReferencesLockedAtFrame = long.MinValue;
 
         public static string AVATAR_ROOT = "$$$AVATAR_ROOT$$$";
         public string referencePath;
@@ -18,7 +17,7 @@ namespace nadena.dev.modular_avatar.core
         [SerializeField] internal GameObject targetObject;
 
         private long _cacheSeq = long.MinValue;
-        private bool _cacheValid;
+        private Transform _cachedAvatarRoot;
         private string _cachedPath;
         private GameObject _cachedReference;
 
@@ -77,54 +76,47 @@ namespace nadena.dev.modular_avatar.core
         
         public GameObject Get(Component container)
         {
-            bool cacheValid = _cacheValid || ReferencesLockedAtFrame == Time.frameCount;
-            cacheValid &= HIERARCHY_CHANGED_SEQ == _cacheSeq;
-            
-            if (cacheValid && _cachedPath == referencePath && _cachedReference != null) return _cachedReference;
+            if (string.IsNullOrEmpty(referencePath)) return null;
 
-            _cacheValid = true;
+            var avatarRoot = RuntimeUtil.FindAvatarTransformInParents(container.transform);
+            if (avatarRoot == null) return null;
+
+            // Build passes can look up an early-resolved reference from a different component on the same avatar.
+            if (_cachedAvatarRoot == avatarRoot && _cacheSeq == HIERARCHY_CHANGED_SEQ
+                && _cachedPath == referencePath && _cachedReference != null)
+                return _cachedReference;
+
+            _cachedAvatarRoot = avatarRoot;
             _cacheSeq = HIERARCHY_CHANGED_SEQ;
             _cachedPath = referencePath;
 
-            if (string.IsNullOrEmpty(referencePath))
-            {
-                _cachedReference = null;
-                return _cachedReference;
-            }
+            return _cachedReference = Resolve(avatarRoot);
+        }
 
-            var avatarTransform = RuntimeUtil.FindAvatarTransformInParents(container.transform);
-            if (avatarTransform == null) return (_cachedReference = null);
+        private GameObject Resolve(Transform avatarRoot)
+        {
+            if (targetObject != null && targetObject.transform.IsChildOf(avatarRoot))
+                return targetObject;
 
-            if (targetObject != null && targetObject.transform.IsChildOf(avatarTransform))
-                return _cachedReference = targetObject;
+            if (referencePath == AVATAR_ROOT) return avatarRoot.gameObject;
 
-            if (referencePath == AVATAR_ROOT)
-            {
-                _cachedReference = avatarTransform.gameObject;
-                return _cachedReference;
-            }
-
-            _cachedReference = avatarTransform.Find(referencePath)?.gameObject;
-            if (_cachedReference == null) return null;
+            var resolved = avatarRoot.Find(referencePath);
+            if (resolved == null) return null;
             
             // https://github.com/bdunderscore/modular-avatar/issues/308
             // Some avatars have multiple "Armature" objects in order to confuse VRChat into changing the avatar eye
             // position. We need to be smarter than VRChat and find the "true" armature in this case.
-            var targetName = _cachedReference.name;
-            var parent = _cachedReference.transform.parent;
-            if (targetName == "Armature" && parent != null && _cachedReference.transform.childCount == 0)
+            var parent = resolved.parent;
+            if (resolved.name == "Armature" && parent != null && resolved.childCount == 0)
             {
                 foreach (Transform possibleTarget in parent)
                 {
-                    if (possibleTarget.gameObject.name == targetName && possibleTarget.childCount > 0)
-                    {
-                        _cachedReference = possibleTarget.gameObject;
-                        break;
-                    }
+                    if (possibleTarget.name == "Armature" && possibleTarget.childCount > 0)
+                        return possibleTarget.gameObject;
                 }
             }
 
-            return _cachedReference;
+            return resolved.gameObject;
         }
 
         public void Set(GameObject target)
@@ -142,8 +134,7 @@ namespace nadena.dev.modular_avatar.core
                 referencePath = RuntimeUtil.AvatarRootPath(target);
             }
 
-            _cachedReference = target;
-            _cacheValid = true;
+            _cachedReference = null;
             targetObject = target;
         }
 

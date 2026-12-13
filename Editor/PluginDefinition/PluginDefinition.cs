@@ -11,7 +11,7 @@ using nadena.dev.ndmf.util;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-#if MA_VRCSDK3_AVATARS
+#if MA_VRCSDK3_AVATARS && !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
 using nadena.dev.modular_avatar.core.editor.SyncParameterSequence;
 #endif
 
@@ -50,8 +50,10 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
             // Protect against accidental destructive edits by cloning the input controllers ASAP
             seq.WithRequiredExtension(typeof(AnimatorServicesContext), s =>
             {
-                // Just activating the context is enough.
-                s.Run("Clone animators", _ => { });
+                s.Run("Clone animators", ctx =>
+                {
+                    ctx.ActivateExtensionContextRecursive<VirtualControllerContext>();
+                });
             });
 
             seq = InPhase(BuildPhase.Transforming);
@@ -75,23 +77,29 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
                     seq.Run(FixupAbsolutePlayAudioPass.Instance);
                     seq.Run(MMDRelayEarlyPass.Instance);
                     seq.Run(RenameParametersPluginPass.Instance);
+#if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
+                    seq.Run(NativeFacialTrackingConfigurationPass.Instance);
+#endif
                     seq.Run(ParameterAssignerPass.Instance);
                     seq.Run(RemoveLayerPass.Instance);
-                    seq.Run(MergeBlendTreePass.Instance);
-                    seq.Run(MergeAnimatorPluginPass.Instance);
-                    seq.Run(ApplyAnimatorDefaultValuesPass.Instance);
-
 #endif
-                    seq.WithRequiredExtension(typeof(ReadablePropertyExtension), _s3 =>
+                    seq.WithRequiredExtension(typeof(InjectROBaseLayer), _s2a =>
                     {
-                        seq.Run("Reactive Components", ctx => new ReactiveObjectPassV2(ctx).Execute())
-                            .PreviewingWith( new MeshDeleterPreview(), new ShapeChangerPreview(),
-                                new ObjectSwitcherPreview(), new MaterialSetterPreview());
-                    })
-;
+#if MA_VRCSDK3_AVATARS
+                        seq.Run(MergeBlendTreePass.Instance);
+                        seq.Run(MergeAnimatorPluginPass.Instance);
+                        seq.Run(ApplyAnimatorDefaultValuesPass.Instance);
+#endif
+                        seq.WithRequiredExtension(typeof(ReadablePropertyExtension), _s3 =>
+                        {
+                            seq.Run("Reactive Components", ctx => new ReactiveObjectPassV2(ctx).Execute())
+                                .PreviewingWith(new MeshDeleterPreview(), new ShapeChangerPreview(),
+                                    new ObjectSwitcherPreview(), new MaterialSetterPreview(),
+                                    new ReactiveMovePreview());
+                        });
+                    });
 #if MA_VRCSDK3_AVATARS
                     seq.Run(FixupHeadChopRootBone.Instance);
-                    //seq.Run(GameObjectDelayDisablePass.Instance);
 
                     // TODO: We currently run this above MergeArmaturePlugin, because Merge Armature might destroy
                     // game objects which contain Menu Installers. It'd probably be better however to teach Merge Armature
@@ -120,6 +128,10 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
 
                     seq.Run(ReplaceObjectPluginPass.Instance);
 
+#if MA_VRCSDK3_AVATARS_3_10_6_OR_NEWER
+                    seq.Run(NativeFacialTrackingMeshDedupPass.Instance);
+#endif
+
 #if MA_VRCSDK3_AVATARS
                     seq.Run(BlendshapeSyncAnimationPluginPass.Instance);
                     seq.Run(ConstraintConverterPass.Instance);
@@ -144,6 +156,8 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
                         FixupExpressionsMenuPass.FixupExpressionsMenu(maContext);
                     });
                 });
+#endif
+#if MA_VRCSDK3_AVATARS && !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
                 seq.Run(SyncParameterSequencePass.Instance);
 #endif
                 seq.Run(RemoveVertexColorPass.Instance).PreviewingWith(new RemoveVertexColorPreview());

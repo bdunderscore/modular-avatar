@@ -1,4 +1,4 @@
-﻿#if MA_VRCSDK3_AVATARS
+﻿﻿#if MA_VRCSDK3_AVATARS && !MA_VRCSDK3_AVATARS_3_11_0_BETA_1_OR_NEWER
 
 #nullable enable
 
@@ -126,8 +126,8 @@ namespace nadena.dev.modular_avatar.core.editor.SyncParameterSequence
                             current.PrimaryPlatformRecord.Target);
                     }
 
-                    var totalCost = parameters.Where(p => p.networkSynced)
-                        .Sum(p => VRCExpressionParameters.TypeCost(p.valueType));
+                    newExpressionParametersAsset.parameters = parameters.ToArray();
+                    var totalCost = newExpressionParametersAsset.CalcTotalCost();
                     if (totalCost >
                         VRCExpressionParameters.MAX_PARAMETER_COST)
                     {
@@ -136,8 +136,6 @@ namespace nadena.dev.modular_avatar.core.editor.SyncParameterSequence
                             VRCExpressionParameters.MAX_PARAMETER_COST);
                     }
                     
-                    newExpressionParametersAsset.parameters = parameters.ToArray();
-
                     Array.Sort(newExpressionParametersAsset.parameters,
                         (p1, p2) => string.Compare(p1.name, p2.name, StringComparison.Ordinal));
                 }

@@ -10,7 +10,7 @@ namespace nadena.dev.modular_avatar.editor.fit_preview
 {
     internal class HideOtherAvatarsTracker
     {
-        public readonly PublishedValue<Object> targetAvatar = new(null);
+        public readonly PublishedValue<Object?> targetAvatar = new(null);
 
         public ImmutableHashSet<Renderer> GetHiddenRenderers(ComputeContext context)
         {

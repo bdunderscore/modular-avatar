@@ -8,6 +8,7 @@ using nadena.dev.modular_avatar.core.editor.rc.Conditions;
 using nadena.dev.modular_avatar.core.editor.rc.Graph;
 using nadena.dev.modular_avatar.core.editor.rc.Transformations;
 using nadena.dev.ndmf.animator;
+using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 
@@ -16,16 +17,25 @@ namespace nadena.dev.modular_avatar.core.editor.rc
     internal sealed partial class UnityBlendTreeBackend : IReactionBackend
     {
         public const string ALWAYS_ONE = "$$MA/RC/AlwaysOne";
+        internal const string EffectLayerPrefix = "MA/RC Effect: ";
+        internal const int EffectSelectionLatency = 1;
         public AnimationIndex AnimationIndex { get; private set; }
         public ObjectPathRemapper ObjectPathRemapper { get; private set; }
-        public VirtualMotion EmptyMotion { get; private set; }
         public VirtualClip AlwaysOnClip { get; }
         public VirtualBlendTree RootTree { get; }
         public VirtualBlendTree BaseLayerTree { get; }
         public VirtualClip BaseLayerClip { get; }
+        
         private readonly VirtualAnimatorController _vac;
+        private readonly CloneContext _cloneContext;
+        private bool? _effectWriteDefaults;
+
+        internal VirtualAnimatorController VirtualController => _vac;
+
+        private readonly ReactiveDebugProbe _debugProbe;
 
         private ReactionParameters? __parameters;
+        private List<(string Name, float Value)>? _parameterBaseBindings;
 
         internal List<IEffectProcessor> _effectProcessors = new();
 
@@ -43,17 +53,17 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             }
         }
 
-        public int Latency { get; private set; }
-
-        public UnityBlendTreeBackend(ndmf.BuildContext buildContext, VirtualAnimatorController vac)
+        public UnityBlendTreeBackend(ndmf.BuildContext buildContext, VirtualAnimatorController vac,
+            ReactiveDebugProbe? debugProbe = null)
         {
             _effectProcessors.Add(new SimplePropProcessor());
             
             var asc = buildContext.Extension<AnimatorServicesContext>();
             AnimationIndex = asc.AnimationIndex;
             ObjectPathRemapper = asc.ObjectPathRemapper;
+            _cloneContext = asc.ControllerContext.CloneContext;
             
-            EmptyMotion = VirtualClip.Create("Empty");
+            _debugProbe = debugProbe ?? ReactiveDebugProbe.None;
             _vac = vac;
 
             AlwaysOnClip = VirtualClip.Create("Base");
@@ -83,55 +93,37 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             BaseLayerTree = baseBlendTree;
         }
 
-        private void Bake(IMotionNode root)
-        {
-            var rootMotion = root.Bake(this);
+        internal VirtualLayer CreateEffectLayer(EffectGroup group) =>
+            VirtualLayer.Create(_cloneContext, EffectLayerPrefix + group.TargetKey.ToString());
 
-            RootTree.Children = RootTree.Children.Add(new VirtualBlendTree.VirtualChildMotion
+        internal void AddEffectLayer(LayerPriority priority, VirtualLayer layer)
+        {
+            var writeDefaults = _effectWriteDefaults ??=
+                MergeAnimatorProcessor.AnalyzeLayerWriteDefaults(_vac) ?? true;
+            layer.BlendingMode = AnimatorLayerBlendingMode.Override;
+            layer.DefaultWeight = 1;
+            foreach (var state in layer.StateMachine!.AllStates())
             {
-                Motion = rootMotion,
-                DirectBlendParameter = ALWAYS_ONE
-            });
+                state.WriteDefaultValues = state.Motion is VirtualBlendTree || writeDefaults;
+            }
+
+            _vac.AddLayer(priority, layer);
         }
 
-        internal VirtualMotion BakeMotion(IMotionNode root)
-        {
-            if (root == null) throw new ArgumentNullException(nameof(root));
-            return root.Bake(this);
-        }
+        internal void RecordEffectGroup(EffectGroup group, VirtualLayer layer) =>
+            _debugProbe.Offer("Effect group layer", group, layer);
 
         public string AddUniqueParameter(string prefix, float value)
         {
-            return Parameters.AddParameter(prefix, value);
+            var name = Parameters.AddParameter(prefix, value);
+            // Keep the runtime fallback separate from the animator's evaluated startup value.
+            (_parameterBaseBindings ??= new()).Add((name, value));
+            return name;
         }
 
         public void SetParameterInitialValue(string name, float value)
         {
             Parameters.SetParameterInitialValue(name, value);
-        }
-
-        public IDisposable LatencyScope(int frames)
-        {
-            var scope = new LatencyDisposable(this);
-            Latency += frames;
-            return scope;
-        }
-
-        private class LatencyDisposable : IDisposable
-        {
-            private readonly UnityBlendTreeBackend _context;
-            private readonly int _originalLatency;
-
-            public LatencyDisposable(UnityBlendTreeBackend context)
-            {
-                _context = context;
-                _originalLatency = context.Latency;
-            }
-
-            public void Dispose()
-            {
-                _context.Latency = _originalLatency;
-            }
         }
 
         public float GetParameterInitialValue(string parameterName)
@@ -217,11 +209,15 @@ namespace nadena.dev.modular_avatar.core.editor.rc
         {
             if (expression is ParameterExpression parameter)
             {
-                Parameters.EnsureParameter(parameter.ParameterName, 0);
+                // Only read values from FX if we didn't find them in expression parameters
                 if (_vac.Parameters.TryGetValue(parameter.ParameterName, out var existing))
                 {
                     var existingValue = AnimatorParameterValue(existing);
-                    Parameters.SetParameterInitialValue(parameter.ParameterName, existingValue);
+                    Parameters.EnsureParameter(parameter.ParameterName, existingValue);
+                }
+                else
+                {
+                    Parameters.EnsureParameter(parameter.ParameterName, 0);
                 }
 
                 return;
@@ -237,9 +233,9 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             Parameters = graph.Parameters;
             LowerSemanticActions(graph);
             RemoveRedundantAlreadyAppliedActions(graph);
-            TrimUnsupported(graph);
 
             var graphs = OptimizeForBackend(graph);
+            _debugProbe.Offer("After OptimizeForBackend", graphs);
             foreach (var subgraph in graphs)
             {
                 var groups = AlignNodesTransform.CreateEffectGroups(_effectProcessors, subgraph);
@@ -247,24 +243,11 @@ namespace nadena.dev.modular_avatar.core.editor.rc
                 aligned = MergeEffectNodesTransform.MergeNodes(this, aligned);
                 AssignInitialGroupStatesTransform.Apply(this, aligned);
                 foreach (var group in aligned)
-                {
-                    var motionNode = group.Emit(this);
-                    if (motionNode == null) continue;
-                    CoalesceBranchesTransform.Apply(ref motionNode);
-                    Bake(motionNode);
-                }
+                    group.Emit(this);
             }
 
-            CommitParameters(HasGeneratedOutput);
-        }
-
-        private void TrimUnsupported(ReactionGraph graphs)
-        {
-            graphs.Nodes.RemoveAll(node =>
-            {
-                node.Effects.RemoveAll(n => !CanEmit(n));
-                return node.Effects.Count == 0;
-            });
+            WriteParameterBaseBindings();
+            CommitParameters(HasApplyTreeWork || HasBaseTreeWork);
         }
 
         private IReadOnlyList<ReactionGraph> OptimizeForBackend(ReactionGraph graph)
@@ -287,10 +270,23 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             AssertDecomposed(graph);
 
             graph.Parameters.PruneOrphanedInternalParameters(graph);
-
             return SplitIntoSubgraphsTransform.Apply(graph);
         }
 
+        private void WriteParameterBaseBindings()
+        {
+            if (_parameterBaseBindings is { } bindings)
+            {
+                foreach (var (name, value) in bindings)
+                {
+                    if (!Parameters.HasParameter(name)) continue;
+                    BaseLayerClip.SetFloatCurve(EditorCurveBinding.FloatCurve("", typeof(Animator), name),
+                        AnimationCurve.Constant(0, 1, value));
+                }
+
+                _parameterBaseBindings = null;
+            }
+        }
 
         private static void AssertDecomposed(ReactionGraph graph)
         {
@@ -301,8 +297,10 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             }
         }
 
-        internal bool HasGeneratedOutput =>
-            RootTree.Children.Count > 1 ||
+        internal bool HasApplyTreeWork => RootTree.Children.Count > 1;
+
+        internal bool HasBaseTreeWork =>
+            BaseLayerTree.Children.Count > 1 ||
             BaseLayerClip.GetFloatCurveBindings().Any() ||
             BaseLayerClip.GetObjectCurveBindings().Any();
 

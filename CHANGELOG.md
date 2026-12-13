@@ -11,21 +11,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- [#2252] Added `MA Native Facial Tracking`, which allows for configuring the VRChat native facial tracking system
 
 ### Fixed
+- [#2245] Fixed `VRC Raycast`'s Root Transform becoming missing when it references a Humanoid bone merged by `MA Merge Armature`
+- [#2261] Fixed parameter introspection missing explicitly named `MA Menu Item` parameters when the menu item controls no
+  reactive components.
+- [#2263] Fixed a source of log spam on Unity 6000
+- [#2266] Fixed some `Mesh Cutter` jobs not being Burst compiled, which also caused warnings to be logged
 
 ### Changed
+- [#2261] With VRCSDK 3.11.0-beta.1 or newer, `MA Menu Item` can now use the minimum bits required for created parameters.
+
+### Removed
+- [#2260] Removed `Sync Parameter Sequence` component functionality when VRCSDK 3.11.0 or newer is present; with these
+SDK versions, VRChat handles parameter syncing by name, so this is no longer necessary.
+
+### Security
+
+### Deprecated
+
+## [1.19.5] - [2026-12-10]
+
+### Changed
+- [#2259] Reverted some `MA Menu Item` behavior to its pre-1.19.x state.
+  - `MA Menu Item`s which are bound to parameters defined in another `MA Parameters` component or `Expression Parameters`
+     asset, where that parameter is a boolean parameter, will ignore their Is Default, set a menu item value of 1, and
+     use the MA Parameters default value. This roughly matches 1.18.x behavior.
+  - `MA Menu Items` bound to float parameters will continue to use post-1.19.x behavior, where we consider the Is Default
+    state of the menu item.
+
+## [1.19.4] - [2026-12-08]
+
+### Fixed
+- [#2257] Fixed manual-value `MA Menu Item` controls changing an `MA Parameters` default when no control for the parameter uses Auto Value.
+
+## [1.19.3] - [2026-12-02]
+
+### Fixed
+- [#2242] Fixed reactive component effects remaining applied after all Object Toggles controlling its GameObject were turned off.
+
+## [1.19.2] - [2026-11-29]
+
+### Fixed
+- [#2238] Fix a missing parameter error when all reactive component actions have a static state
+
+### Changed
+- [#2236] Reactive Components are now implemented using independent layers again, instead of complex blendtree structures.
+- [#2240] `MA Reactive Move` now uses VRChat's native constraint smoothing for timed moves on SDK 3.10.6 and later.
+
+## [1.19.1] - [2026-11-25]
+
+### Added
+- [#2227] Added debug feature to dump Reactive Component structure
+
+### Fixed
+- [#2229] Fixed an issue which could result in pathologicaly poor performance for Reactive Component animators.
+- [#2131] Fixed an `ArgumentException: negative length` that could prevent `MA Move Independently` and `MA Scale Adjuster` previews from updating.
+
+## [1.19.0] - [2026-11-18]
+
+### Added
+- [#2204] Added a warning to the package export dialog when running a prerelease version that might contain new serialized data.
+- [#2146] Added `MA Reactive Move`, which conditionally matches an object's world position, rotation, and scale to another object.
+- [#2188] Support "Advanced option" of ExpressionsParameter in `MA Parameters`
+- [#2189] Added support for advanced parameters on contact receivers via the MA Parameters prefix mechanism
+- [#2192] Added automatic animator parameter renaming to `MA Rename Collision Tags` for collision tag parameters
+- [#2219] Added a warning when `MA Menu Item` would override expression parameters defaults
+
+### Fixed
+- [#2218] Fixed a disabled `MA Menu Installer` still installing its menu.
+- [#2217] Fixed `MA Parameters` losing an explicit default when an implicit declaration of the same parameter was encountered first on a sibling object.
+- [#2209] Fixed issues where `MA Menu Item` in Auto Value mode would not set the correct default state when the parameter was defined
+  in VRC Expression Parameters.
+- [#2209] Fixed Reactive Component previews ignoring parameter-provider defaults and hierarchy-specific parameter names.
+- [#2182] Fixed incorrect non-animated states for Reactive Components sharing a menu parameter when a non-default menu item was processed first.
+- [#2149] Fixed incorrect label for traditional Chinese language in the language switcher
+- [#2153] Removed unnecessary logs displayed when adding the `MA PhysBone Blocker` component
+- [#2171] Fixed issue where `Vertex Filter - By Mask` broke with 3+-dimension UV channels
+- [#2175] `Mesh Cutter` and `Shape Changer` (delete mode) had no effect on VRChat when driven by a condition
+- [#2156] Fixed an issue where the position of child objects was not updated when pasting a value for `MA Scale Adjuster` in the Inspector
+- [#2219] Fixed some cases where parameter introspection APIs would not have the correct default value
+
+### Changed
+- [#2204] The version warning logic will now record the prior minor version as the minimum required, when running on a `x.y.0-prerelease` prerelease version.
+- [#2189] VRC Contact Receivers will now have their parameters renamed based on either a prefix or non-prefix parameter
+  rename entry.
+- [#2189] PhysBone prefix parameters will rename the parameter of the same name, as well as ones prefixed by that prefix.
 - [#2095] Reworked Reactive Components to use blend trees, improving animator performance and fixing issues where different
   RCs might respond at different times to the same trigger.
   - Compatibility note: Reactive Component response timing may be slightly different from prior versions.
   - Compatibility note: Modular Avatar no longer supports co-existence with VRCFury versions older than 1.1373.
     Update VRCFury before upgrading Modular Avatar.
+- [#2180] `MA Global Collider` now takes advantage of VRChat Physbone colliders with global collision before resorting to finger theft.
 
 ### Removed
-
-### Security
-
-### Deprecated
+- [#2146] Removed `UnityObjectIDHelper` from Modular Avatar's public API. This API was exposed accidentally, and caused
+frequent extension method conflicts; use the NDMF-exported version instead.
 
 ## [1.18.7] - [2026-09-01]
 

@@ -14,10 +14,10 @@ namespace nadena.dev.modular_avatar.core.editor.rc
 
 
         /// <summary>
-       ///     Allocates a uniquely named parameter with the specified initial value.
+       ///     Allocates a uniquely named parameter with the specified initial value and runtime fallback.
        /// </summary>
        /// <param name="prefix">The prefix used to generate the parameter name.</param>
-       /// <param name="initialValue">The parameter's initial value.</param>
+       /// <param name="initialValue">The parameter's initial value and base-state fallback.</param>
        /// <returns>The generated parameter name.</returns>
        string AddUniqueParameter(string prefix, float initialValue);
 

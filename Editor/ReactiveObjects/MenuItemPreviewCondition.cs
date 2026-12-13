@@ -1,78 +1,139 @@
 #nullable enable
 
-#if MA_VRCSDK3_AVATARS
-using System;
-using System.Collections.Generic;
-using nadena.dev.ndmf;
 using nadena.dev.ndmf.preview;
 using UnityEngine;
 
+#if MA_VRCSDK3_AVATARS
+using System.Collections.Generic;
+using nadena.dev.ndmf;
+using VRC.SDK3.Avatars.Components;
+using ValueType = VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionParameters.ValueType;
+#endif
+
 namespace nadena.dev.modular_avatar.core.editor
 {
-    internal class MenuItemPreviewCondition
+    internal static class MenuItemPreviewCondition
     {
-        private readonly ComputeContext _context;
-        private readonly ParameterInfo _info;
-
-        // avatar root => params
-        private readonly Dictionary<GameObject, Dictionary<string, ProvidedParameter>> _registeredParameters = new();
-
-        public MenuItemPreviewCondition(ComputeContext computeContext)
+        /// <summary>
+        /// Resolves a menu item's parameter name in the remapping scope of <paramref name="reference"/>
+        /// and looks up its expression parameter declaration on the enclosing avatar.
+        /// </summary>
+        /// <returns>
+        /// The raw default and type, or <see langword="null"/> if the name is blank, there is no
+        /// enclosing avatar, the parameter is not declared, or the VRChat SDK is unavailable.
+        /// </returns>
+        internal static (float DefaultValue, ParameterSyncType Type)? GetAmbientParameter(
+            ComputeContext context, GameObject reference, string name)
         {
-            if (computeContext == null) throw new ArgumentNullException(nameof(computeContext));
-            _info = ParameterInfo.ForPreview(computeContext);
-            _context = computeContext;
+#if MA_VRCSDK3_AVATARS
+            if (string.IsNullOrWhiteSpace(name)) return null;
+
+            var remaps = ParameterIntrospectionCache.GetParameterRemappingsAt(context, reference);
+            if (remaps.TryGetValue((ParameterNamespace.Animator, name), out var remap))
+                name = remap.ParameterName;
+
+            context.ObservePath(reference.transform);
+            var root = RuntimeUtil.FindAvatarInParents(reference.transform);
+            return root != null ? GetAmbientParameterAtRoot(context, root.gameObject, name) : null;
+#else
+            return null;
+#endif
         }
 
-        private Dictionary<string, ProvidedParameter> RegisteredParameters(GameObject obj)
+        /// <summary>
+        /// Looks up an expression parameter declaration on the avatar root using an already-remapped name.
+        /// </summary>
+        /// <returns>The raw default and type, or <see langword="null"/> if the parameter is not declared.</returns>
+        internal static (float DefaultValue, ParameterSyncType Type)? GetAmbientParameterAtRoot(
+            ComputeContext context, GameObject root, string name)
         {
-            _context.ObservePath(obj.transform);
-
-            var root = RuntimeUtil.FindAvatarInParents(obj.transform)?.gameObject;
-            if (root == null) return new Dictionary<string, ProvidedParameter>();
-
-            if (_registeredParameters.TryGetValue(root, out var parameters))
-                return parameters;
-
-            parameters = new Dictionary<string, ProvidedParameter>();
-
-            foreach (var param in _info.GetParametersForObject(root)) parameters[param.EffectiveName] = param;
-
-            _registeredParameters[root] = parameters;
-            return parameters;
+#if MA_VRCSDK3_AVATARS
+            return AmbientParameters.Get(context, root).TryGetValue(name, out var parameter) ? parameter : null;
+#else
+            return null;
+#endif
         }
 
-        private bool TryGetRegisteredParam(ModularAvatarMenuItem mami, string paramName,
-            out ProvidedParameter? providedParameter)
+#if MA_VRCSDK3_AVATARS
+        private static readonly PropCache<GameObject, Dictionary<string, (float DefaultValue, ParameterSyncType Type)>>
+            AmbientParameters = new("MenuItemAmbientParameters", CollectAmbientParameters);
+
+        /// <summary>
+        /// Builds the cached lookup from the Expression Parameters asset and MA Parameters declarations.
+        /// An asset entry fixes the parameter type; a declared MA default can override its default value.
+        /// </summary>
+        private static Dictionary<string, (float DefaultValue, ParameterSyncType Type)> CollectAmbientParameters(
+            ComputeContext context, GameObject root)
         {
-            providedParameter = null;
+            var parameters = new Dictionary<string, (float DefaultValue, ParameterSyncType Type)>();
+            var descriptor = context.GetComponent<VRCAvatarDescriptor>(root);
+            if (descriptor == null) return parameters;
 
-            if (string.IsNullOrWhiteSpace(mami.PortableControl.Parameter)) return false;
-
-            var remaps = _info.GetParameterRemappingsAt(mami.gameObject);
-
-            if (remaps.TryGetValue((ParameterNamespace.Animator, paramName), out var remap))
-                paramName = remap.ParameterName;
-
-            return RegisteredParameters(mami.gameObject).TryGetValue(paramName, out providedParameter);
-        }
-
-        public bool IsEnabledForPreview(ModularAvatarMenuItem mami)
-        {
-            _context.ObservePath(mami.transform);
-            if (_context.Observe(mami, m => string.IsNullOrWhiteSpace(m.PortableControl.Parameter))) return false;
-
-            var (paramName, value) =
-                _context.Observe(mami, m => (m.PortableControl.Parameter, m.PortableControl.Value));
-
-            if (TryGetRegisteredParam(mami, paramName, out var providedParameter))
+            var asset = context.Observe(descriptor, d => d.expressionParameters);
+            if (asset != null)
             {
-                var defaultValue = providedParameter.DefaultValue ?? 0;
-                return Mathf.Abs(defaultValue - value) < 0.01f;
+                context.Observe(asset);
+                if (asset.parameters != null)
+                {
+                    foreach (var parameter in asset.parameters)
+                    {
+                        var type = parameter.valueType switch
+                        {
+                            ValueType.Bool => ParameterSyncType.Bool,
+                            ValueType.Int => ParameterSyncType.Int,
+                            ValueType.Float => ParameterSyncType.Float,
+                            _ => ParameterSyncType.NotSynced
+                        };
+                        parameters.TryAdd(parameter.name, (parameter.defaultValue, type));
+                    }
+                }
             }
 
-            return _context.Observe(mami, _ => mami.isDefault);
+            // Use only declarations: merged parameter introspection can inherit a menu item's default.
+            var info = ParameterInfo.ForPreview(context);
+            var configs = new Dictionary<string, ParameterConfig>();
+            foreach (var provider in context.GetComponentsInChildren<ModularAvatarParameters>(root, true))
+            {
+                context.Observe(provider);
+                var remaps = info.GetParameterRemappingsAt(provider, true);
+                foreach (var config in provider.parameters)
+                {
+                    if (config.isPrefix || string.IsNullOrWhiteSpace(config.nameOrPrefix)) continue;
+                    var name = remaps.TryGetValue((ParameterNamespace.Animator, config.nameOrPrefix), out var remap)
+                        ? remap.ParameterName
+                        : config.nameOrPrefix;
+                    if (!configs.TryGetValue(name, out var merged))
+                    {
+                        configs.Add(name, config);
+                        continue;
+                    }
+
+                    if (merged.syncType == ParameterSyncType.NotSynced) merged.syncType = config.syncType;
+                    if (!merged.HasDefaultValue && config.HasDefaultValue)
+                    {
+                        merged.defaultValue = config.defaultValue;
+                        merged.hasExplicitDefaultValue = config.hasExplicitDefaultValue;
+                    }
+
+                    configs[name] = merged;
+                }
+            }
+
+            foreach (var (name, config) in configs)
+            {
+                if (config.syncType == ParameterSyncType.NotSynced) continue;
+                if (parameters.TryGetValue(name, out var assetParameter))
+                {
+                    if (config.HasDefaultValue) parameters[name] = (config.defaultValue, assetParameter.Type);
+                }
+                else
+                {
+                    parameters.Add(name, (config.defaultValue, config.syncType));
+                }
+            }
+
+            return parameters;
         }
+#endif
     }
 }
-#endif

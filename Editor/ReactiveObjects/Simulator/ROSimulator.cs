@@ -20,6 +20,14 @@ namespace nadena.dev.modular_avatar.core.editor.Simulator
 {
     internal class ROSimulator : EditorWindow, IHasCustomMenu
     {
+        private static bool inAssemblyReload;
+
+        [InitializeOnLoadMethod]
+        private static void StaticInit()
+        {
+            AssemblyReloadEvents.beforeAssemblyReload += () => { inAssemblyReload = true; };
+        }
+        
         public static PublishedValue<ImmutableDictionary<string, float>?> PropertyOverrides =
             new(null, "ROSimulator.PropertyOverrides");
 
@@ -108,13 +116,11 @@ namespace nadena.dev.modular_avatar.core.editor.Simulator
             Selection.selectionChanged -= SelectionChanged;
             EditorApplication.update -= PeriodicRefresh;
 
-            // Delay this to ensure that we don't try to change this value from within assembly reload callbacks
-            // (which generates a noisy exception)
-            EditorApplication.delayCall += () =>
+            if (!inAssemblyReload)
             {
                 PropertyOverrides.Value = null;
                 MenuItemOverrides.Value = null;
-            };
+            }
         }
         
         private void PeriodicRefresh()
@@ -306,7 +312,7 @@ namespace nadena.dev.modular_avatar.core.editor.Simulator
             if (PropertyOverrides.Value == null)
                 PropertyOverrides.Value = ImmutableDictionary<string, float>.Empty;
             if (MenuItemOverrides.Value == null)
-                MenuItemOverrides.Value = ImmutableDictionary<string, ModularAvatarMenuItem>.Empty;
+                MenuItemOverrides.Value = ImmutableDictionary<string, ModularAvatarMenuItem?>.Empty;
 
             _btn_clear.SetEnabled(PropertyOverrides.Value?.IsEmpty == false || MenuItemOverrides.Value?.IsEmpty == false);
             
@@ -341,13 +347,14 @@ namespace nadena.dev.modular_avatar.core.editor.Simulator
 
             BindOverrideToParameter("this-obj-override", analysis.GetGameObjectStateProperty(currentSelection), 1);
             currentSelection.TryGetComponent<ModularAvatarMenuItem>(out var mami);
-            BindOverrideToMenuItem("this-menu-override", mami);
+            BindOverrideToMenuItem("this-menu-override", mami, analysis);
         }
 
         private string _menuItemOverrideProperty = "";
         private ModularAvatarMenuItem? _menuItemOverrideTarget;
 
-        private void BindOverrideToMenuItem(string overrideElemName, ModularAvatarMenuItem? mami)
+        private void BindOverrideToMenuItem(string overrideElemName, ModularAvatarMenuItem? mami,
+            ReactiveObjectAnalyzer analysis)
         {
             var elem = e_debugInfo.Q<VisualElement>(overrideElemName);
             var soc = elem.Q<StateOverrideController>();
@@ -359,6 +366,7 @@ namespace nadena.dev.modular_avatar.core.editor.Simulator
             }
 
             var prop = ParameterAssignerPass.AssignMenuItemParameter(mami, forceSimulation: true)?.Parameter;
+            if (prop != null) prop = analysis.ResolvePreviewParameterName(mami, prop);
             if (prop == null)
             {
                 elem.style.display = DisplayStyle.None;
@@ -585,6 +593,18 @@ namespace nadena.dev.modular_avatar.core.editor.Simulator
 
                             break;
 
+                        case ReactiveMoveAction move:
+                            f_target_component.SetValueWithoutNotify(move.ToMove);
+                            f_target_component.style.display = DisplayStyle.Flex;
+                            f_property.value = move.FixToWorld
+                                ? Localization.L.GetLocalizedString("ro_sim.effect.reactive_move.fixed_to_world")
+                                : string.Format(
+                                    Localization.L.GetLocalizedString("ro_sim.effect.reactive_move.destination"),
+                                    move.WhereTo != null ? move.WhereTo.name : "(missing destination)"
+                                );
+                            f_property.style.display = DisplayStyle.Flex;
+                            break;
+
                         case NullAction:
                             var target = TargetObject(targetKey);
                             if (target != null)
@@ -637,6 +657,7 @@ namespace nadena.dev.modular_avatar.core.editor.Simulator
                 MaterialSlotTarget target => target.Renderer,
                 MeshSectionTarget target => target.Renderer,
                 ObjectActiveTarget target => target.Target,
+                ReactiveMoveTarget target => target.ToMove,
                 _ => null
             };
         }

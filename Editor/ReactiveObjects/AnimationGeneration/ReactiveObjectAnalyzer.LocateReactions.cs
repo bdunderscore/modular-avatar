@@ -133,9 +133,28 @@ namespace nadena.dev.modular_avatar.core.editor
                 {
                     did_mami = true;
 
-                    _computeContext.Observe(mami, c => (c.PortableControl?.Parameter, c.PortableControl?.Type, c.PortableControl?.Value, c.isDefault));
-                    
-                    var mami_condition = ParameterAssignerPass.AssignMenuItemParameter(mami, _simulationInitialStates);
+                    var menuState = _computeContext.Observe(mami, c =>
+                        (c.PortableControl?.Parameter, c.PortableControl?.Type, c.PortableControl?.Value, c.isDefault,
+                            c.automaticValue));
+
+                    float? configuredBoolDefault = null;
+                    if (_context == null && menuState.automaticValue && menuState.Parameter is { } parameterName &&
+                        MenuItemPreviewCondition.GetAmbientParameter(_computeContext, mami.gameObject, parameterName)
+                            is { Type: ParameterSyncType.Bool, DefaultValue: var boolDefault })
+                    {
+                        configuredBoolDefault = boolDefault;
+                    }
+                    var mami_condition = ParameterAssignerPass.AssignMenuItemParameter(mami, _simulationInitialStates,
+                        configuredBoolDefault: configuredBoolDefault);
+                    if (mami_condition != null && _context == null)
+                    {
+                        mami_condition.Parameter = ResolvePreviewParameterName(mami, mami_condition.Parameter);
+                        if (!menuState.automaticValue &&
+                            TryGetPreviewParameterDefault(mami, mami_condition.Parameter, out var defaultValue))
+                        {
+                            mami_condition.InitialValue = defaultValue;
+                        }
+                    }
 
                     if (mami_condition != null && ForceMenuItems != null &&
                         ForceMenuItems.TryGetValue(mami_condition.Parameter, out var forcedMenuItem))
@@ -290,7 +309,8 @@ namespace nadena.dev.modular_avatar.core.editor
                 {
                     if (VertexFilterRegistry.TryGetVertexFilter(component, _computeContext, out var filter))
                     {
-                        filterList.Add(filter);
+                        // A successful lookup constructs a selector.
+                        filterList.Add(filter!);
                     }
                 }
 
@@ -460,6 +480,99 @@ namespace nadena.dev.modular_avatar.core.editor
                 if (group.actionGroups.Count == 0)
                     group.actionGroups.Add(action);
                 else if (!group.actionGroups[^1].TryMerge(action)) group.actionGroups.Add(action);
+            }
+        }
+
+        private void FindReactiveMoves(Dictionary<object, AnimatedProperty> objectGroups, GameObject root)
+        {
+            var moves = _computeContext.GetComponentsInChildren<ModularAvatarReactiveMove>(root, true);
+
+            foreach (var move in moves)
+            {
+                var settings = _computeContext.Observe(move, c => (
+                    ToMove: c.ToMove?.Clone(),
+                    WhereTo: c.WhereTo?.Clone(),
+                    c.FixToWorld,
+                    c.SetsPosition,
+                    c.SetsRotation,
+                    c.SetsScale,
+                    c.TransitionTime,
+                    c.Inverted
+                ));
+                var toMove = settings.ToMove?.Get(move)?.transform;
+                var whereTo = settings.WhereTo?.Get(move)?.transform;
+                if (toMove == null) continue;
+                if (!settings.SetsPosition && !settings.SetsRotation && !settings.SetsScale) continue;
+
+                AddReactiveMove(objectGroups, move, toMove, whereTo,
+                    settings.FixToWorld, settings.SetsPosition, settings.SetsRotation,
+                    settings.SetsScale, settings.TransitionTime, settings.Inverted);
+            }
+        }
+
+        private void AddReactiveMove(
+            Dictionary<object, AnimatedProperty> objectGroups,
+            ModularAvatarReactiveMove move,
+            Transform toMove,
+            Transform? whereTo,
+            bool fixToWorld,
+            bool setsPosition,
+            bool setsRotation,
+            bool setsScale,
+            float transitionTime,
+            bool inverted
+        )
+        {
+            if (toMove == whereTo)
+            {
+                // Self-reference: Convert to fixed-to-world
+                fixToWorld = true;
+                whereTo = null;
+            }
+
+            if (setsPosition)
+            {
+                AddReactiveMoveChannel(objectGroups, move, toMove, whereTo, fixToWorld,
+                    ReactiveMoveChannels.Position, transitionTime, inverted);
+            }
+
+            if (setsRotation)
+            {
+                AddReactiveMoveChannel(objectGroups, move, toMove, whereTo, fixToWorld,
+                    ReactiveMoveChannels.Rotation, transitionTime, inverted);
+            }
+
+            if (setsScale)
+            {
+                AddReactiveMoveChannel(objectGroups, move, toMove, whereTo, fixToWorld,
+                    ReactiveMoveChannels.Scale, transitionTime, inverted);
+            }
+        }
+
+        private void AddReactiveMoveChannel(
+            Dictionary<object, AnimatedProperty> objectGroups,
+            ModularAvatarReactiveMove move,
+            Transform toMove,
+            Transform? whereTo,
+            bool fixToWorld,
+            ReactiveMoveChannels channel,
+            float transitionTime,
+            bool inverted
+        )
+        {
+            var moveAction = new ReactiveMoveAction(toMove, whereTo, fixToWorld, channel, transitionTime);
+            var action = ObjectRule(moveAction, move, toMove.gameObject);
+            action.Inverted = inverted;
+
+            if (!objectGroups.TryGetValue(moveAction.TargetKey, out var group))
+            {
+                group = new AnimatedProperty(moveAction.TargetKey);
+                objectGroups[moveAction.TargetKey] = group;
+            }
+
+            if (group.actionGroups.Count == 0 || !group.actionGroups[^1].TryMerge(action))
+            {
+                group.actionGroups.Add(action);
             }
         }
 

@@ -2,6 +2,7 @@
 
 using System.Linq;
 using nadena.dev.ndmf;
+using nadena.dev.ndmf.vrchat;
 
 namespace nadena.dev.modular_avatar.core.editor
 {
@@ -10,9 +11,10 @@ namespace nadena.dev.modular_avatar.core.editor
     {
         protected override void Execute(ndmf.BuildContext context)
         {
-            if (!context.AvatarDescriptor) return;
+            var descriptor = context.VRChatAvatarDescriptor();
+            if (!descriptor) return;
 
-            var expParams = context.AvatarDescriptor.expressionParameters;
+            var expParams = descriptor.expressionParameters;
             if (expParams != null && context.IsTemporaryAsset(expParams))
             {
                 expParams.parameters = expParams.parameters.Where(p => !string.IsNullOrEmpty(p.name)).ToArray();

@@ -1,11 +1,10 @@
 ﻿#if MA_VRCSDK3_AVATARS
 #region
 
-using System;
 using System.Collections.Immutable;
-using System.Linq;
 using nadena.dev.ndmf;
 using nadena.dev.ndmf.animator;
+using nadena.dev.ndmf.vrchat;
 using UnityEditor.Animations;
 using UnityEngine;
 
@@ -18,7 +17,7 @@ namespace nadena.dev.modular_avatar.core.editor
     {
         protected override void Execute(ndmf.BuildContext context)
         {
-            if (!context.AvatarDescriptor) return;
+            if (!context.VRChatAvatarDescriptor()) return;
 
             var values = context.GetState<DefaultValues>()?.InitialValueOverrides
                          ?? ImmutableDictionary<string, float>.Empty;

@@ -7,10 +7,14 @@ using nadena.dev.modular_avatar.animation;
 using nadena.dev.modular_avatar.core.editor.rc.Actions;
 using nadena.dev.modular_avatar.core.editor.rc.Graph;
 using nadena.dev.modular_avatar.core.editor.Simulator;
+using nadena.dev.ndmf;
 using nadena.dev.ndmf.animator;
 using nadena.dev.ndmf.preview;
 using UnityEditor;
 using UnityEngine;
+#if MA_VRCSDK3_AVATARS
+using VRC.SDK3.Avatars.Components;
+#endif
 
 namespace nadena.dev.modular_avatar.core.editor
 {
@@ -24,7 +28,12 @@ namespace nadena.dev.modular_avatar.core.editor
         private readonly ndmf.BuildContext? _context;
         private readonly ReadablePropertyExtension? _rpe;
 
-        private readonly Dictionary<string, float>? _simulationInitialStates;
+        private readonly Dictionary<string, float> _simulationInitialStates;
+
+#if MA_VRCSDK3_AVATARS
+        private ParameterInfo? _previewParameterInfo;
+        private Dictionary<GameObject, Dictionary<string, ProvidedParameter>>? _previewParameters;
+#endif
 
         public const string BlendshapePrefix = "blendShape.";
 
@@ -47,7 +56,9 @@ namespace nadena.dev.modular_avatar.core.editor
             _computeContext = ComputeContext.NullContext;
             _context = context;
             _rpe = context.Extension<ReadablePropertyExtension>();
-            _simulationInitialStates = null;
+            _simulationInitialStates = new Dictionary<string, float>();
+
+            LoadAvatarParameters();
         }
 
         public ReactiveObjectAnalyzer(ComputeContext? computeContext = null)
@@ -56,12 +67,85 @@ namespace nadena.dev.modular_avatar.core.editor
             _context = null;
             _rpe = null;
             _simulationInitialStates = new();
+
+            LoadAvatarParameters();
+        }
+
+        private void LoadAvatarParameters()
+        {
+#if MA_VRCSDK3_AVATARS
+            // Load initial states from the expression parameters asset
+            var platform = _context?.PlatformProvider?.QualifiedName;
+            if (platform != null && platform != WellKnownPlatforms.VRChatAvatar30) return;
+
+            var expParams = _context?.AvatarRootObject?.GetComponent<VRCAvatarDescriptor>()?.expressionParameters;
+            if (expParams != null && expParams.parameters != null)
+            {
+                foreach (var param in expParams.parameters)
+                {
+                    _simulationInitialStates[param.name] = param.defaultValue;
+                }
+            }
+#endif
         }
 
         public string GetGameObjectStateProperty(GameObject obj)
         {
             return GetActiveSelfProxy(obj);
         }
+
+        internal string ResolvePreviewParameterName(ModularAvatarMenuItem menuItem, string parameterName)
+        {
+#if MA_VRCSDK3_AVATARS
+            if (_context != null) return parameterName;
+
+            var remappings = PreviewParameterInfo.GetParameterRemappingsAt(menuItem.gameObject);
+            return remappings.TryGetValue((ParameterNamespace.Animator, parameterName), out var remapping)
+                ? remapping.ParameterName
+                : parameterName;
+#else
+            return parameterName;
+#endif
+        }
+
+        internal bool TryGetPreviewParameterDefault(ModularAvatarMenuItem menuItem, string parameterName,
+            out float defaultValue)
+        {
+            defaultValue = 0;
+#if MA_VRCSDK3_AVATARS
+            if (_context != null) return false;
+
+            var root = RuntimeUtil.FindAvatarInParents(menuItem.transform)?.gameObject;
+            if (root == null) return false;
+
+            var previewParameters = _previewParameters ??=
+                new Dictionary<GameObject, Dictionary<string, ProvidedParameter>>();
+            if (!previewParameters.TryGetValue(root, out var parameters))
+            {
+                parameters = new Dictionary<string, ProvidedParameter>();
+                foreach (var parameter in PreviewParameterInfo.GetParametersForObject(root))
+                {
+                    if (parameter.Namespace != ParameterNamespace.Animator) continue;
+                    parameters[parameter.EffectiveName] = parameter;
+                }
+
+                previewParameters[root] = parameters;
+            }
+
+            if (!parameters.TryGetValue(parameterName, out var providedParameter) ||
+                providedParameter.DefaultValue is not { } knownDefault) return false;
+
+            defaultValue = knownDefault;
+            return true;
+#else
+            return false;
+#endif
+        }
+
+#if MA_VRCSDK3_AVATARS
+        private ParameterInfo PreviewParameterInfo =>
+            _previewParameterInfo ??= ParameterInfo.ForPreview(_computeContext);
+#endif
 
         public struct AnalysisResult
         {
@@ -119,6 +203,7 @@ namespace nadena.dev.modular_avatar.core.editor
             FindMeshCutter(shapes, root);
             FindObjectToggles(shapes, root);
             FindMaterialChangers(shapes, root);
+            FindReactiveMoves(shapes, root);
 
 
             ApplyInitialStateOverrides(shapes);
