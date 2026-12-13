@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2267] Fixed `MA Visible Head Accessory` generating an excessive number of transforms on the same VRCHeadChop.
 
 ### Changed
+- [#2268] Adjusted `MA Native Facial Tracking` editor UI
 - [#2261] With VRCSDK 3.11.0-beta.1 or newer, `MA Menu Item` can now use the minimum bits required for created parameters.
 
 ### Removed

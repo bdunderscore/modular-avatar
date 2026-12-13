@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2267] `MA Visible Head Accessory` が一つの `VRCHeadChop` に過剰な数の Transform を登録する問題を修正しました。
 
 ### Changed
+- [#2268] `MA Native Facial Tracking` のエディター UI を調整しました
 - [#2261] VRCSDK 3.11.0-beta.1 以降では、`MA Menu Item` が自動作成する Int パラメーターに必要最小限のビット数を使うようになりました。
 
 ### Removed

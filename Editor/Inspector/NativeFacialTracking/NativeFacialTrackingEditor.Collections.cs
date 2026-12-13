@@ -468,8 +468,9 @@ namespace nadena.dev.modular_avatar.core.editor
 
             var combine = behavior.FindPropertyRelative(nameof(ParameterBehavior.m_combine));
             container.Add(Bound(combine, Text("combine")));
-            var expression = new TextField(Text("expression")) { multiline = true };
+            var expression = new TextField(Text("expression")) { multiline = true, maxLength = 1024 };
             expression.AddToClassList("unity-base-field__aligned");
+            expression.Q(className: TextField.inputUssClassName).style.whiteSpace = WhiteSpace.Normal;
             expression.BindProperty(behavior.FindPropertyRelative(nameof(ParameterBehavior.m_expression)));
             container.Add(expression);
             var inputRows = CreateInputList(behavior.FindPropertyRelative(nameof(ParameterBehavior.m_inputs)));
