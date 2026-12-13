@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2266] `Mesh Cutter` の一部の処理が Burst でコンパイルされず、警告が出力される問題を修正しました。
 
 ### Changed
+- [#2268] `MA Native Facial Tracking` のエディター UI を調整しました
 - [#2261] VRCSDK 3.11.0-beta.1 以降では、`MA Menu Item` が自動作成する Int パラメーターに必要最小限のビット数を使うようになりました。
 
 ### Removed
