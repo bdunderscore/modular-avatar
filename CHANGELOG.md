@@ -15,8 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - [#2245] Fixed `VRC Raycast`'s Root Transform becoming missing when it references a Humanoid bone merged by `MA Merge Armature`
+- [#2261] Fixed parameter introspection missing explicitly named `MA Menu Item` parameters when the menu item controls no
+  reactive components.
 
 ### Changed
+- [#2261] With VRCSDK 3.11.0-beta.1 or newer, `MA Menu Item` can now use the minimum bits required for created parameters.
 
 ### Removed
 - [#2260] Removed `Sync Parameter Sequence` component functionality when VRCSDK 3.11.0 or newer is present; with these

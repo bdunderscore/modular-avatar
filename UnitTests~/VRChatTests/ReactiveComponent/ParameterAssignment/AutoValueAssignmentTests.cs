@@ -553,6 +553,49 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             Assert.AreEqual(0, parameter.defaultValue);
         }
 
+        [TestCase(0f)]
+        [TestCase(1f)]
+        public void ManualOnlyBoolMenusUseTheDeclaredDefault(float declaredDefault)
+        {
+            var root = CreateRoot("root");
+            var descriptor = root.GetComponent<VRCAvatarDescriptor>();
+            var parameters = TrackObject(ScriptableObject.CreateInstance<VRCExpressionParameters>());
+            descriptor.expressionParameters = parameters;
+            parameters.parameters = new[]
+            {
+                new VRCExpressionParameters.Parameter
+                {
+                    name = "outfit",
+                    valueType = VRCExpressionParameters.ValueType.Bool,
+                    defaultValue = declaredDefault,
+                },
+            };
+
+            var items = new ModularAvatarMenuItem[2];
+            for (var value = 0; value < items.Length; value++)
+            {
+                var item = items[value] = CreateChild(root, $"Option {value}").AddComponent<ModularAvatarMenuItem>();
+                item.Control = new VRCExpressionsMenu.Control
+                {
+                    type = VRCExpressionsMenu.Control.ControlType.Toggle,
+                    value = value,
+                    parameter = new VRCExpressionsMenu.Control.Parameter { name = "outfit" },
+                };
+                item.automaticValue = false;
+                item.isDefault = value != declaredDefault;
+            }
+
+            var context = new nadena.dev.ndmf.BuildContext(root, null);
+            new ParameterAssignerPass().TestExecute(context);
+
+            Assert.AreEqual(declaredDefault, descriptor.expressionParameters.parameters.Single().defaultValue);
+            for (var value = 0; value < items.Length; value++)
+            {
+                Assert.AreEqual(value, items[value].Control.value);
+                Assert.AreEqual(value == declaredDefault, items[value].isDefault);
+            }
+        }
+
         [TestCase(ParameterSyncType.Bool, VRCExpressionParameters.ValueType.Bool, 1, 0)]
         [TestCase(ParameterSyncType.Float, VRCExpressionParameters.ValueType.Float, 0, 1)]
         [TestCase(ParameterSyncType.Int, VRCExpressionParameters.ValueType.Int, 2, 1)]
