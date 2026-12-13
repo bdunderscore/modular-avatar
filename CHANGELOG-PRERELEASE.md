@@ -10,6 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+
+### Changed
+
+### Removed
+
+### Security
+
+### Deprecated
+
+## [1.20.0-rc.0] - [2026-12-13]
+
+### Fixed
 - [#2245] Fixed `VRC Raycast`'s Root Transform becoming missing when it references a Humanoid bone merged by `MA Merge Armature`
 - [#2261] Fixed parameter introspection missing explicitly named `MA Menu Item` parameters when the menu item controls no
   reactive components.
@@ -24,10 +36,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - [#2260] Removed `Sync Parameter Sequence` component functionality when VRCSDK 3.11.0 or newer is present; with these
   SDK versions, VRChat handles parameter syncing by name, so this is no longer necessary.
-
-### Security
-
-### Deprecated
 
 ## [1.20.0-alpha.0] - [2026-12-07]
 
