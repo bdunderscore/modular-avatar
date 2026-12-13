@@ -81,7 +81,7 @@ namespace nadena.dev.modular_avatar.core.editor
                 .ToHashSet();
 
             var targetVirtualPaths = virtualToRealPathMap
-                .Where(kv => targetRealPaths.Contains(kv.Value))
+                .Where(kv => kv.Value != null && targetRealPaths.Contains(kv.Value))
                 .Select(kv => kv.Key)
                 .ToHashSet();
             

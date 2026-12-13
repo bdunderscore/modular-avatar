@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using JetBrains.Annotations;
+using nadena.dev.modular_avatar.core;
 using nadena.dev.modular_avatar.core.editor;
 using nadena.dev.ndmf.platform;
 using nadena.dev.ndmf.runtime.components;
@@ -154,11 +155,11 @@ namespace nadena.dev.modular_avatar.test.Tests
     
         public void AddMinimalAvatarComponents(GameObject obj)
         {
-            obj.GetOrAddComponent<Animator>();
+            RuntimeUtil.GetOrAddComponent<Animator>(obj);
     #if MA_VRCSDK3_AVATARS
-            obj.GetOrAddComponent<VRCAvatarDescriptor>();
+            RuntimeUtil.GetOrAddComponent<VRCAvatarDescriptor>(obj);
     #else
-            obj.GetOrAddComponent<NDMFAvatarRoot>();
+            RuntimeUtil.GetOrAddComponent<NDMFAvatarRoot>(obj);
     #endif
         }
         

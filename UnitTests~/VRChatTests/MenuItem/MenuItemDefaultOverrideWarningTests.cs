@@ -33,11 +33,11 @@ namespace nadena.dev.modular_avatar.test.MenuItem
 
             var result = MenuItemDefaultOverrideWarning.GetOverride(item);
             Assert.AreEqual(expectedWarning, result.HasValue);
-            if (expectedWarning)
+            if (result is { } warning)
             {
-                Assert.That(result.Value.ParameterName, Is.EqualTo("outfit"));
-                Assert.That(result.Value.PreviousDefaultValue, Is.EqualTo(configuredDefault));
-                Assert.That(result.Value.NewDefaultValue, Is.EqualTo(selected ? 1 : 0));
+                Assert.That(warning.ParameterName, Is.EqualTo("outfit"));
+                Assert.That(warning.PreviousDefaultValue, Is.EqualTo(configuredDefault));
+                Assert.That(warning.NewDefaultValue, Is.EqualTo(selected ? 1 : 0));
             }
         }
 
@@ -200,9 +200,10 @@ namespace nadena.dev.modular_avatar.test.MenuItem
         {
             var result = MenuItemDefaultOverrideWarning.GetOverride(item);
             Assert.That(result.HasValue, Is.True);
-            Assert.That(result.Value.ParameterName, Is.EqualTo(parameterName));
-            Assert.That(result.Value.PreviousDefaultValue, Is.EqualTo(previousDefaultValue));
-            Assert.That(result.Value.NewDefaultValue, Is.EqualTo(newDefaultValue));
+            var warning = result!.Value;
+            Assert.That(warning.ParameterName, Is.EqualTo(parameterName));
+            Assert.That(warning.PreviousDefaultValue, Is.EqualTo(previousDefaultValue));
+            Assert.That(warning.NewDefaultValue, Is.EqualTo(newDefaultValue));
         }
 
         private static ModularAvatarParameters AddParameter(GameObject root, string name, ParameterSyncType type,

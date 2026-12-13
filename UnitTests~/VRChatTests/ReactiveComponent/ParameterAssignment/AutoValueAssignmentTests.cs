@@ -310,9 +310,13 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
                 }
             };
 
-            ModularAvatarMenuItem selectedMenuItem = null;
-            ModularAvatarMenuItem unselectedMenuItem = null;
-            foreach (var selected in new[] { selectedMenuFirst, !selectedMenuFirst })
+            var firstMenuItem = AddMenuItem(selectedMenuFirst);
+            var secondMenuItem = AddMenuItem(!selectedMenuFirst);
+            var (selectedMenuItem, unselectedMenuItem) = selectedMenuFirst
+                ? (firstMenuItem, secondMenuItem)
+                : (secondMenuItem, firstMenuItem);
+
+            ModularAvatarMenuItem AddMenuItem(bool selected)
             {
                 var menu = CreateChild(root, selected ? "selected" : "unselected");
                 var menuItem = menu.AddComponent<ModularAvatarMenuItem>();
@@ -324,17 +328,16 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
                     parameter = new VRCExpressionsMenu.Control.Parameter { name = "outfit" }
                 };
 
-                if (selected) selectedMenuItem = menuItem;
-                else unselectedMenuItem = menuItem;
+                return menuItem;
             }
 
             var context = new nadena.dev.ndmf.BuildContext(root, null);
             new ParameterAssignerPass().TestExecute(context);
 
             var isBool = valueType == VRCExpressionParameters.ValueType.Bool;
-            Assert.AreEqual(expectedSelectedValue, selectedMenuItem.Control.value);
+            Assert.AreEqual(expectedSelectedValue, RequireControl(selectedMenuItem).value);
             Assert.AreEqual(!isBool || defaultValue != 0, selectedMenuItem.isDefault);
-            Assert.AreEqual(expectedUnselectedValue, unselectedMenuItem.Control.value);
+            Assert.AreEqual(expectedUnselectedValue, RequireControl(unselectedMenuItem).value);
             Assert.AreEqual(isBool && defaultValue != 0, unselectedMenuItem.isDefault);
             var declaredParameter = descriptor.expressionParameters.parameters.Single();
             Assert.AreEqual(valueType, declaredParameter.valueType);
@@ -480,9 +483,13 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
                 var descriptor = root.GetComponent<VRCAvatarDescriptor>();
                 descriptor.expressionParameters = source;
 
-                ModularAvatarMenuItem automaticMenuItem = null;
-                ModularAvatarMenuItem manualMenuItem = null;
-                foreach (var automatic in new[] { automaticMenuFirst, !automaticMenuFirst })
+                var firstMenuItem = AddMenuItem(automaticMenuFirst);
+                var secondMenuItem = AddMenuItem(!automaticMenuFirst);
+                var (automaticMenuItem, manualMenuItem) = automaticMenuFirst
+                    ? (firstMenuItem, secondMenuItem)
+                    : (secondMenuItem, firstMenuItem);
+
+                ModularAvatarMenuItem AddMenuItem(bool automatic)
                 {
                     var menu = CreateChild(root, automatic ? "automatic" : "manual");
                     var menuItem = menu.AddComponent<ModularAvatarMenuItem>();
@@ -495,8 +502,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
                         parameter = new VRCExpressionsMenu.Control.Parameter { name = "outfit" }
                     };
 
-                    if (automatic) automaticMenuItem = menuItem;
-                    else manualMenuItem = menuItem;
+                    return menuItem;
                 }
 
                 var context = new nadena.dev.ndmf.BuildContext(root, null);
@@ -505,9 +511,9 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
 
                 Assert.AreEqual(0, source.parameters.Single().defaultValue);
                 var isBool = valueType == VRCExpressionParameters.ValueType.Bool;
-                Assert.AreEqual(1, automaticMenuItem.Control.value);
+                Assert.AreEqual(1, RequireControl(automaticMenuItem).value);
                 Assert.AreEqual(!isBool, automaticMenuItem.isDefault);
-                Assert.AreEqual(0, manualMenuItem.Control.value);
+                Assert.AreEqual(0, RequireControl(manualMenuItem).value);
                 Assert.AreEqual(isBool, manualMenuItem.isDefault);
                 Assert.AreEqual(isBool ? 0 : 1, descriptor.expressionParameters.parameters.Single().defaultValue);
             }
@@ -591,7 +597,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             Assert.AreEqual(declaredDefault, descriptor.expressionParameters.parameters.Single().defaultValue);
             for (var value = 0; value < items.Length; value++)
             {
-                Assert.AreEqual(value, items[value].Control.value);
+                Assert.AreEqual(value, RequireControl(items[value]).value);
                 Assert.AreEqual(value == declaredDefault, items[value].isDefault);
             }
         }
@@ -608,9 +614,9 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
         {
             var result = ProcessSharedParameterMenus(syncType, parameterAlreadyExists: false, explicitDefault: null);
 
-            Assert.AreEqual(1, result.ManualMenu.Control.value);
+            Assert.AreEqual(1, RequireControl(result.ManualMenu).value);
             Assert.AreEqual(syncType != ParameterSyncType.Bool, result.ManualMenu.isDefault);
-            Assert.AreEqual(expectedAutomaticValue, result.AutomaticMenu.Control.value);
+            Assert.AreEqual(expectedAutomaticValue, RequireControl(result.AutomaticMenu).value);
             Assert.IsFalse(result.AutomaticMenu.isDefault);
             Assert.AreEqual(expectedValueType, result.Parameter.valueType);
             Assert.AreEqual(expectedParameterDefault, result.Parameter.defaultValue);
@@ -627,8 +633,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
         {
             var result = ProcessSharedParameterMenus(syncType, parameterAlreadyExists: true, explicitDefault: null);
 
-            Assert.AreEqual(1, result.ManualMenu.Control.value);
-            Assert.AreEqual(expectedAutomaticValue, result.AutomaticMenu.Control.value);
+            Assert.AreEqual(1, RequireControl(result.ManualMenu).value);
+            Assert.AreEqual(expectedAutomaticValue, RequireControl(result.AutomaticMenu).value);
             Assert.AreEqual(expectedValueType, result.Parameter.valueType);
             Assert.AreEqual(0, result.Parameter.defaultValue);
         }
@@ -671,8 +677,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
                 AvatarProcessor.ProcessAvatar(root);
 
                 Assert.AreEqual(0, source.parameters.Single().defaultValue);
-                Assert.AreEqual(1, manualMenu.Control.value);
-                Assert.AreEqual(1, automaticMenu.Control.value);
+                Assert.AreEqual(1, RequireControl(manualMenu).value);
+                Assert.AreEqual(1, RequireControl(automaticMenu).value);
                 Assert.IsFalse(automaticMenu.isDefault);
                 Assert.AreEqual(0, descriptor.expressionParameters.parameters.Single().defaultValue);
             }
@@ -693,8 +699,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
         {
             var result = ProcessSharedParameterMenus(syncType, parameterAlreadyExists: false, explicitDefault: 0);
 
-            Assert.AreEqual(1, result.ManualMenu.Control.value);
-            Assert.AreEqual(expectedAutomaticValue, result.AutomaticMenu.Control.value);
+            Assert.AreEqual(1, RequireControl(result.ManualMenu).value);
+            Assert.AreEqual(expectedAutomaticValue, RequireControl(result.AutomaticMenu).value);
             Assert.AreEqual(expectedValueType, result.Parameter.valueType);
             Assert.AreEqual(0, result.Parameter.defaultValue);
         }
@@ -717,12 +723,14 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             var (manualMenu, automaticMenu) = AddSharedParameterMenus(parameterHost, "outfit");
             AvatarProcessor.ProcessAvatar(root);
 
-            var assignedName = manualMenu.Control.parameter.name;
+            var manualControl = RequireControl(manualMenu);
+            var automaticControl = RequireControl(automaticMenu);
+            var assignedName = manualControl.parameter.name;
             Assert.AreNotEqual("outfit", assignedName);
-            Assert.AreEqual(assignedName, automaticMenu.Control.parameter.name);
-            Assert.AreEqual(1, manualMenu.Control.value);
+            Assert.AreEqual(assignedName, automaticControl.parameter.name);
+            Assert.AreEqual(1, manualControl.value);
             Assert.IsFalse(manualMenu.isDefault);
-            Assert.AreEqual(1, automaticMenu.Control.value);
+            Assert.AreEqual(1, automaticControl.value);
             Assert.IsFalse(automaticMenu.isDefault);
             Assert.AreEqual(0, root.GetComponent<VRCAvatarDescriptor>().expressionParameters.parameters
                 .Single(p => p.name == assignedName).defaultValue);
@@ -756,8 +764,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             var (manualMenu, automaticMenu) = AddSharedParameterMenus(explicitParameterHost, "outfit");
             AvatarProcessor.ProcessAvatar(root);
 
-            Assert.AreEqual(1, manualMenu.Control.value);
-            Assert.AreEqual(3, automaticMenu.Control.value);
+            Assert.AreEqual(1, RequireControl(manualMenu).value);
+            Assert.AreEqual(3, RequireControl(automaticMenu).value);
             Assert.AreEqual(2, root.GetComponent<VRCAvatarDescriptor>().expressionParameters.parameters
                 .Single(p => p.name == "outfit").defaultValue);
         }
@@ -789,8 +797,8 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             var (manualMenu, automaticMenu) = AddSharedParameterMenus(menuHost, "outfit");
             AvatarProcessor.ProcessAvatar(root);
 
-            Assert.AreEqual(1, manualMenu.Control.value);
-            Assert.AreEqual(2, automaticMenu.Control.value);
+            Assert.AreEqual(1, RequireControl(manualMenu).value);
+            Assert.AreEqual(2, RequireControl(automaticMenu).value);
             Assert.AreEqual(0, root.GetComponent<VRCAvatarDescriptor>().expressionParameters.parameters
                 .Single(p => p.name == "outfit").defaultValue);
         }
@@ -805,9 +813,10 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             );
 
             Assert.AreEqual(VRCExpressionParameters.ValueType.Bool, result.Parameter.valueType);
-            Assert.AreEqual(1, result.MenuItems.Single().Control.value);
+            var control = RequireControl(result.MenuItems.Single());
+            Assert.AreEqual(1, control.value);
             Assert.AreEqual(expectedDefault, result.Parameter.defaultValue);
-            Assert.AreEqual(result.Parameter.name, result.MenuItems.Single().Control.parameter.name);
+            Assert.AreEqual(result.Parameter.name, control.parameter.name);
             Assert.That(result.Parameter.name, Does.StartWith(ParameterAssignerPass.AUTOMATIC_PARAMETER_PREFIX));
         }
 
@@ -944,11 +953,16 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             Assert.AreEqual("outfit", result.Parameter.name);
             Assert.AreEqual(expectedType, result.Parameter.valueType);
             Assert.AreEqual(expectedDefault, result.Parameter.defaultValue);
-            CollectionAssert.AreEqual(expectedValues, result.MenuItems.Select(item => item.Control.value));
+            CollectionAssert.AreEqual(expectedValues, result.MenuItems.Select(item => RequireControl(item).value));
             CollectionAssert.AreEqual(
                 Enumerable.Repeat("outfit", result.MenuItems.Count),
-                result.MenuItems.Select(item => item.Control.parameter.name)
+                result.MenuItems.Select(item => RequireControl(item).parameter.name)
             );
+        }
+
+        private static VRCExpressionsMenu.Control RequireControl(ModularAvatarMenuItem item)
+        {
+            return item.Control ?? throw new AssertionException("Expected the menu item to retain its control.");
         }
 
         private (ModularAvatarMenuItem ManualMenu, ModularAvatarMenuItem AutomaticMenu, VRCExpressionParameters.Parameter Parameter)
@@ -1039,7 +1053,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             (bool, float)[] assignments,
             float[] expectedAssignments,
             int? defaultIndex = null,
-            Action<List<ModularAvatarMenuItem>> customize = null,
+            Action<List<ModularAvatarMenuItem>>? customize = null,
             float? overrideExpectedDefaultValue = null
         )
         {
@@ -1086,7 +1100,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponent.ParameterAssignment
             
             foreach (var (mami, expected) in menuItems.Zip(expectedAssignments, (m, e) => (m, e)))
             {
-                Assert.AreEqual(expected, mami.Control.value);
+                Assert.AreEqual(expected, RequireControl(mami).value);
             }
     
             var expectedDefaultValue = overrideExpectedDefaultValue ?? (defaultIndex.HasValue ? expectedAssignments[defaultIndex.Value] : 0);

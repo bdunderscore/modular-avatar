@@ -626,7 +626,7 @@ namespace nadena.dev.modular_avatar.test.Tests
                 using (previewContext.Activate())
                 {
                     var preview = new ReactiveMovePreview();
-                    var group = RenderGroup.For(renderer).WithData(root);
+                    var group = RenderGroup.For(renderer).WithData(root, EqualityComparer<GameObject>.Default);
                     var node = preview.Instantiate(
                         group,
                         new[] { ((Renderer)renderer, (Renderer)proxy) },
@@ -685,7 +685,7 @@ namespace nadena.dev.modular_avatar.test.Tests
                 {
                     var preview = new ReactiveMovePreview();
                     initialNode = preview.Instantiate(
-                        RenderGroup.For(renderer).WithData(root),
+                        RenderGroup.For(renderer).WithData(root, EqualityComparer<GameObject>.Default),
                         new[] { ((Renderer)renderer, (Renderer)proxy) },
                         initialContext
                     ).Result;

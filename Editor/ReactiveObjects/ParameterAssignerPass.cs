@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using nadena.dev.ndmf;
+using nadena.dev.ndmf.vrchat;
 using UnityEngine;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
@@ -12,6 +13,7 @@ namespace nadena.dev.modular_avatar.core.editor
     /// <summary>
     ///     Creates/allocates parameters to any Menu Items that need them.
     /// </summary>
+    [RunsOnPlatforms(WellKnownPlatforms.VRChatAvatar30)]
     internal class ParameterAssignerPass : Pass<ParameterAssignerPass>
     {
         internal const string AUTOMATIC_PARAMETER_PREFIX = "__MA/AutoParam/";
@@ -57,14 +59,15 @@ namespace nadena.dev.modular_avatar.core.editor
         
         protected override void Execute(ndmf.BuildContext context)
         {
-            if (!context.AvatarDescriptor) return;
+            var descriptor = context.VRChatAvatarDescriptor();
             
             var mappings = ParameterRenameMappings.Get(context);
             // These entries were introduced by MA without a declared default. Their expression-asset zero is only
             // a placeholder until menu control assignment determines the actual initial value.
             var parametersWithoutDefault = context.GetState<DefaultValues>().ParametersWithoutDefault;
 
-            var declaredParams = context.AvatarDescriptor.expressionParameters.parameters
+            var expParams = descriptor.expressionParameters;
+            var declaredParams = expParams.parameters
                 .GroupBy(p => p.name).Select(l => l.First())
                 .ToDictionary(p => p.name);
             Dictionary<string, VRCExpressionParameters.Parameter> newParameters = new();
@@ -112,11 +115,10 @@ namespace nadena.dev.modular_avatar.core.editor
 
             if (newParameters.Count > 0 || existingParameterDefaultUpdates != null)
             {
-                var expParams = context.AvatarDescriptor.expressionParameters;
                 if (!context.IsTemporaryAsset(expParams))
                 {
                     expParams = Object.Instantiate(expParams);
-                    context.AvatarDescriptor.expressionParameters = expParams;
+                    descriptor.expressionParameters = expParams;
                 }
 
                 if (existingParameterDefaultUpdates != null)
@@ -181,7 +183,7 @@ namespace nadena.dev.modular_avatar.core.editor
             
             return new ControlCondition
             {
-                Parameter = paramName,
+                Parameter = paramName!,
                 DebugName = mami.gameObject.name,
                 IsConstant = false,
                 // Note: This slightly odd-looking value is key to making the Auto checkbox work for editor previews;

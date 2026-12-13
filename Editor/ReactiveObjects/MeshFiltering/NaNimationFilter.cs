@@ -507,7 +507,7 @@ namespace nadena.dev.modular_avatar.core.editor
 
         public static Dictionary<(TKey, IMeshSelector), List<GameObject>> GenerateNaNimatedBones<TKey>(
             SkinnedMeshRenderer renderer,
-            Dictionary<(TKey, IMeshSelector), List<AddedBone>> plan)
+            Dictionary<(TKey, IMeshSelector), List<AddedBone>> plan) where TKey : notnull
         {
             Dictionary<Transform, Transform> parentToBuffer = new();
 

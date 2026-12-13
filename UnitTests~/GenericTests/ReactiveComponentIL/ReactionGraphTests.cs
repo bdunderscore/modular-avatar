@@ -1,4 +1,6 @@
-﻿using System;
+﻿#nullable enable
+
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using nadena.dev.modular_avatar.test.Tests;
@@ -17,9 +19,9 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
 {
     public class ReactionGraphTests : TestBase
     {
-        private UnityBlendTreeBackend _blendTreeBackend;
-        private GameObject _root;
-        private AnimatorServicesContext _asc;
+        private UnityBlendTreeBackend _blendTreeBackend = null!;
+        private GameObject _root = null!;
+        private AnimatorServicesContext _asc = null!;
     
         [SetUp]
         public override void Setup()
@@ -31,6 +33,12 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             _asc = bc.ActivateExtensionContextRecursive<AnimatorServicesContext>();
             var vac = VirtualAnimatorController.Create(_asc.ControllerContext.CloneContext);
             _blendTreeBackend = new UnityBlendTreeBackend(bc, vac);
+        }
+
+        private static T RequireNotNull<T>(T? value, string? message = null) where T : class
+        {
+            Assert.IsNotNull(value, message);
+            return value!;
         }
     
         [Test]
@@ -57,9 +65,9 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             if (hasExternalAnimation)
             {
                 var controller = VirtualAnimatorController.Create(_asc.ControllerContext.CloneContext);
-                var layer = controller.AddLayer(LayerPriority.Default, "layer");
-                var state = layer.StateMachine!.AddState("state");
-                layer.StateMachine.DefaultState = state;
+                var stateMachine = controller.AddLayer(LayerPriority.Default, "layer").StateMachine!;
+                var state = stateMachine.AddState("state");
+                stateMachine.DefaultState = state;
                 clip = VirtualClip.Create("clip");
                 sourceActiveStateCurve = new AnimationCurve(
                     new Keyframe(0, 0),
@@ -122,16 +130,14 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
                     pe.Mode
                 );
     
-                var importedCurve = clip.GetFloatCurve(
+                var parameterCurve = RequireNotNull(clip!.GetFloatCurve(
                     EditorCurveBinding.FloatCurve(
                         "",
                         typeof(Animator),
                         pe.ParameterName
                     )
-                );
-                Assert.IsNotNull(importedCurve);
+                ));
                 var sourceCurve = sourceActiveStateCurve!;
-                var parameterCurve = importedCurve!;
                 CollectionAssert.AreEqual(
                     sourceCurve.keys.Select(key => key.value),
                     parameterCurve.keys.Select(key => key.value)
@@ -147,14 +153,14 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
                 _blendTreeBackend.Build(graph);
 
                 var path = _asc.ObjectPathRemapper.GetVirtualPathForObject(obj);
-                var baseActiveCurve = _blendTreeBackend.BaseLayerClip.GetFloatCurve(
-                    EditorCurveBinding.FloatCurve(path, typeof(GameObject), "m_IsActive"));
-                Assert.IsNotNull(baseActiveCurve, "Base layer missing active-state default curve");
+                var baseActiveCurve = RequireNotNull(_blendTreeBackend.BaseLayerClip.GetFloatCurve(
+                    EditorCurveBinding.FloatCurve(path, typeof(GameObject), "m_IsActive")),
+                    "Base layer missing active-state default curve");
                 Assert.AreEqual(sceneDefault, baseActiveCurve.keys[0].value);
     
-                var baseParamCurve = _blendTreeBackend.BaseLayerClip.GetFloatCurve(
-                    EditorCurveBinding.FloatCurve("", typeof(Animator), pe.ParameterName));
-                Assert.IsNotNull(baseParamCurve, "Base layer missing parameter default curve");
+                var baseParamCurve = RequireNotNull(_blendTreeBackend.BaseLayerClip.GetFloatCurve(
+                    EditorCurveBinding.FloatCurve("", typeof(Animator), pe.ParameterName)),
+                    "Base layer missing parameter default curve");
                 Assert.AreEqual(sceneDefault, baseParamCurve.keys[0].value);
             }
             else
@@ -187,8 +193,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
     
             Assert.AreSame(parameters, graph.Parameters);
             Assert.AreEqual(0.25f, graph.Parameters.GetParameterInitialValue("P"));
-            var rewritten = graph.Nodes[0].Expression as AndNode;
-            Assert.IsNotNull(rewritten,
+            var rewritten = RequireNotNull(graph.Nodes[0].Expression as AndNode,
                 "Preprocessing must rewrite the node expression once even when it has multiple actions.");
             Assert.IsFalse(rewritten.Children[0] is ObjectActiveState,
                 "Preprocessing must recognize every DriveActiveState on the node, including later actions.");
@@ -233,25 +238,22 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
     
             var path = _blendTreeBackend.ObjectPathRemapper.GetVirtualPathForObject(renderer.gameObject);
             var floatClip = EmitSimplePropertyAction(shapeAction);
-            var floatCurve = floatClip!.GetFloatCurve(
-                EditorCurveBinding.FloatCurve(path, typeof(SkinnedMeshRenderer), "blendShape.smile"));
-            Assert.IsNotNull(floatCurve);
+            var floatCurve = RequireNotNull(floatClip.GetFloatCurve(
+                EditorCurveBinding.FloatCurve(path, typeof(SkinnedMeshRenderer), "blendShape.smile")));
             Assert.AreEqual(75f, floatCurve.Evaluate(0f));
             Assert.That(floatCurve.keys, Has.Some.Property("time").EqualTo(0f));
     
             var materialBinding0 = EditorCurveBinding.PPtrCurve(
                 path, typeof(SkinnedMeshRenderer), "m_Materials.Array.data[0]");
             var nonNullClip = EmitSimplePropertyAction(materialAction);
-            var nonNullCurve = nonNullClip!.GetObjectCurve(materialBinding0);
-            Assert.IsNotNull(nonNullCurve);
+            var nonNullCurve = RequireNotNull(nonNullClip.GetObjectCurve(materialBinding0));
             Assert.AreSame(material, nonNullCurve.Single().value);
             Assert.AreEqual(0f, nonNullCurve.Single().time);
     
             var materialBinding1 = EditorCurveBinding.PPtrCurve(
                 path, typeof(SkinnedMeshRenderer), "m_Materials.Array.data[1]");
             var nullClip = EmitSimplePropertyAction(nullMaterialAction);
-            var nullCurve = nullClip!.GetObjectCurve(materialBinding1);
-            Assert.IsNotNull(nullCurve);
+            var nullCurve = RequireNotNull(nullClip.GetObjectCurve(materialBinding1));
             Assert.IsNull(nullCurve.Single().value);
             Assert.AreEqual(0f, nullCurve.Single().time);
         }
@@ -260,12 +262,11 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
         {
             var processor = new SimplePropProcessor();
             var node = new ReactionNode(new Constant(true), action);
-            var group = processor.Accept(action.TargetKey, new[] { node });
-            Assert.IsNotNull(group);
-            group!.DefaultNode = 0;
+            var group = RequireNotNull(processor.Accept(action.TargetKey, new[] { node }));
+            group.DefaultNode = 0;
             group.Emit(_blendTreeBackend);
-            return _blendTreeBackend.VirtualController.Layers.Last()
-                .StateMachine.AllStates().Single(state => state.Name == "Branch 0").Motion as VirtualClip;
+            var stateMachine = RequireNotNull(_blendTreeBackend.VirtualController.Layers.Last().StateMachine);
+            return RequireNotNull(stateMachine.AllStates().Single(state => state.Name == "Branch 0").Motion as VirtualClip);
         }
     
         [TestCase(false)]
@@ -279,9 +280,9 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             if (externallyAnimated)
             {
                 var controller = VirtualAnimatorController.Create(_asc.ControllerContext.CloneContext);
-                var layer = controller.AddLayer(LayerPriority.Default, "layer");
-                var state = layer.StateMachine!.AddState("state");
-                layer.StateMachine.DefaultState = state;
+                var stateMachine = controller.AddLayer(LayerPriority.Default, "layer").StateMachine!;
+                var state = stateMachine.AddState("state");
+                stateMachine.DefaultState = state;
                 var clip = VirtualClip.Create("clip");
                 clip.SetObjectCurve(
                     EditorCurveBinding.PPtrCurve(
@@ -310,11 +311,12 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
                     layer.Name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix)), Is.EqualTo(1));
                 var effectLayer = _blendTreeBackend.VirtualController.Layers.Single(layer =>
                     layer.Name.StartsWith(UnityBlendTreeBackend.EffectLayerPrefix));
-                var clip = effectLayer.StateMachine.AllStates().Single(state => state.Name == "Branch 0").Motion as VirtualClip;
+                var stateMachine = RequireNotNull(effectLayer.StateMachine);
+                var clip = RequireNotNull(stateMachine.AllStates().Single(state => state.Name == "Branch 0").Motion as VirtualClip);
                 var binding = EditorCurveBinding.PPtrCurve(
                     _blendTreeBackend.ObjectPathRemapper.GetVirtualPathForObject(renderer.gameObject),
                     typeof(SkinnedMeshRenderer), property.PropertyName);
-                Assert.That(clip!.GetObjectCurve(binding).Single().value, Is.SameAs(material));
+                Assert.That(RequireNotNull(clip.GetObjectCurve(binding)).Single().value, Is.SameAs(material));
             }
             else
             {
@@ -442,8 +444,7 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             var subgraphs = (List<ReactionGraph>)SplitIntoSubgraphsTransform.Apply(graph);
     
             Assert.AreEqual(2, subgraphs.Count);
-            var writerGroup = subgraphs.FirstOrDefault(g => g.Nodes.Contains(writer));
-            Assert.IsNotNull(writerGroup);
+            var writerGroup = RequireNotNull(subgraphs.FirstOrDefault(g => g.Nodes.Contains(writer)));
             Assert.That(writerGroup.Nodes, Contains.Item(reader),
                 "Writer and reader of the same internal parameter must be in the same subgraph");
         }
@@ -490,9 +491,9 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
     
             // Add an external animation clip that drives obj's active state.
             var controller = VirtualAnimatorController.Create(_asc.ControllerContext.CloneContext);
-            var layer = controller.AddLayer(LayerPriority.Default, "layer");
-            var state = layer.StateMachine!.AddState("state");
-            layer.StateMachine.DefaultState = state;
+            var stateMachine = controller.AddLayer(LayerPriority.Default, "layer").StateMachine!;
+            var state = stateMachine.AddState("state");
+            stateMachine.DefaultState = state;
             var clip = VirtualClip.Create("clip");
             clip.SetFloatCurve(
                 EditorCurveBinding.FloatCurve(
@@ -522,9 +523,9 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             var obj2 = CreateChild(_root, "obj2");
     
             var controller = VirtualAnimatorController.Create(_asc.ControllerContext.CloneContext);
-            var layer = controller.AddLayer(LayerPriority.Default, "layer");
-            var state = layer.StateMachine!.AddState("state");
-            layer.StateMachine.DefaultState = state;
+            var stateMachine = controller.AddLayer(LayerPriority.Default, "layer").StateMachine!;
+            var state = stateMachine.AddState("state");
+            stateMachine.DefaultState = state;
             var clip = VirtualClip.Create("clip");
             foreach (var obj in new[] { obj1, obj2 })
             {
@@ -547,15 +548,11 @@ namespace nadena.dev.modular_avatar.test.ReactiveComponentIL
             _blendTreeBackend.PreprocessGraph(graph);
     
             // Both should be rewritten to OrNode at the top level.
-            var or0 = graph.Nodes[0].Expression as OrNode;
-            var or1 = graph.Nodes[1].Expression as OrNode;
-            Assert.IsNotNull(or0);
-            Assert.IsNotNull(or1);
+            var or0 = RequireNotNull(graph.Nodes[0].Expression as OrNode);
+            var or1 = RequireNotNull(graph.Nodes[1].Expression as OrNode);
     
-            var pe0 = ((AndNode)or0.Children[0]).Children[0] as ParameterExpression;
-            var pe1 = ((AndNode)or1.Children[0]).Children[0] as ParameterExpression;
-            Assert.IsNotNull(pe0);
-            Assert.IsNotNull(pe1);
+            var pe0 = RequireNotNull(((AndNode)or0.Children[0]).Children[0] as ParameterExpression);
+            var pe1 = RequireNotNull(((AndNode)or1.Children[0]).Children[0] as ParameterExpression);
             Assert.AreNotEqual(pe0.ParameterName, pe1.ParameterName,
                 "Each object with external animation must receive its own parameter");
         }

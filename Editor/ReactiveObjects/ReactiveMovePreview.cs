@@ -44,7 +44,7 @@ namespace nadena.dev.modular_avatar.core.editor
                     .ToHashSet();
                 if (renderers.Count == 0) continue;
 
-                groups.Add(RenderGroup.For(renderers).WithData(avatarRoot));
+                groups.Add(RenderGroup.For(renderers).WithData(avatarRoot, EqualityComparer<GameObject>.Default));
             }
 
             return groups.ToImmutable();
@@ -137,13 +137,17 @@ namespace nadena.dev.modular_avatar.core.editor
             IEnumerable<ReactiveMoveAction> actions
         )
         {
-            return actions.Where(action => !action.FixToWorld && action.WhereTo != null)
-                .Select(action =>
-                {
-                    context.ObserveTransformPosition(action.WhereTo);
-                    return action.WhereTo.localToWorldMatrix;
-                })
-                .ToList();
+            var transforms = new List<Matrix4x4>();
+            foreach (var action in actions)
+            {
+                var target = action.WhereTo;
+                if (action.FixToWorld || target == null) continue;
+
+                context.ObserveTransformPosition(target);
+                transforms.Add(target.localToWorldMatrix);
+            }
+
+            return transforms;
         }
 
         private sealed class Node : IRenderFilterNode
@@ -178,7 +182,7 @@ namespace nadena.dev.modular_avatar.core.editor
                 RenderAspects updatedAspects
             )
             {
-                if (_avatarRoot == null) return Task.FromResult<IRenderFilterNode>(null);
+                if (_avatarRoot == null) return Task.FromResult<IRenderFilterNode>(null!);
 
                 var winningActions = GetWinningActions(context, _avatarRoot);
                 var referencedTransforms = GetReferencedTransforms(context, _avatarRoot);

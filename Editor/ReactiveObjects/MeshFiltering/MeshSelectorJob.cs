@@ -1,4 +1,6 @@
-﻿using System;
+﻿#nullable enable
+
+using System;
 using System.Collections.Generic;
 using nadena.dev.modular_avatar.core.vertex_filters;
 using nadena.dev.ndmf.preview;
@@ -38,7 +40,7 @@ namespace nadena.dev.modular_avatar.core.editor
 
         private Dictionary<object, (IDisposable, JobHandle)> _tempResources;
 
-        private (NativeArray<int>, JobHandle)[] _submeshIndexBuffers = null;
+        private (NativeArray<int>, JobHandle)[] _submeshIndexBuffers;
 
         private (NativeArray<float3>, JobHandle)? _vertexPositions;
         private (NativeArray<float2>, JobHandle)?[] _uv;
@@ -250,10 +252,10 @@ namespace nadena.dev.modular_avatar.core.editor
         /// <returns></returns>
         public NativeArray<float2> GetUV(ref JobHandle dependency, int index)
         {
-            if (_uv[index] != null)
+            if (_uv[index] is { } cachedUv)
             {
-                dependency = JobHandle.CombineDependencies(dependency, _uv[index].Value.Item2);
-                return _uv[index].Value.Item1;
+                dependency = JobHandle.CombineDependencies(dependency, cachedUv.Item2);
+                return cachedUv.Item1;
             }
 
             var attr = (VertexAttribute)((int)VertexAttribute.TexCoord0 + index);

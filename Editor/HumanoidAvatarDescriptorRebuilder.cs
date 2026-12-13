@@ -177,7 +177,7 @@ namespace nadena.dev.modular_avatar.core.editor
                 else
                 {
                     var parentName = SkeletonBoneParent.GetValue(bone) as string;
-                    if (!string.IsNullOrWhiteSpace(parentName) && byName.TryGetValue(parentName, out var parentMapping))
+                    if (!string.IsNullOrWhiteSpace(parentName) && byName.TryGetValue(parentName!, out var parentMapping))
                     {
                         parentMapping.Children.Add(mapping);
                         mapping.Bone = parentMapping.Bone?.Find(bone.name);

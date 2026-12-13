@@ -95,7 +95,7 @@ namespace nadena.dev.modular_avatar.test.ScaleAdjusterTests
             unlistedProxy.rootBone = bone.transform;
             unlistedProxy.bones = new[] { bone.transform, childBone.transform };
             unlistedProxy.probeAnchor = bone.transform;
-            var group = RenderGroup.For(original).WithData(root);
+            var group = RenderGroup.For(original).WithData(root, EqualityComparer<GameObject>.Default);
     
             var rendererProxies = new Dictionary<Renderer, Renderer>();
             rendererProxies[original] = proxy;

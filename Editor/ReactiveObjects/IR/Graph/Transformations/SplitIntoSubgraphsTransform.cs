@@ -77,8 +77,8 @@ namespace nadena.dev.modular_avatar.core.editor.rc.Transformations
             }
 
             // Build disjoint sets connecting nodes sharing any key
-            var parent = new int[nodeCount];
-            var rank = new int[nodeCount];
+            int[] parent = new int[nodeCount];
+            int[] rank = new int[nodeCount];
             for (var i = 0; i < nodeCount; i++) parent[i] = i;
 
             int Find(int x)

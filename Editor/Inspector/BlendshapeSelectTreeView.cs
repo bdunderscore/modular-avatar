@@ -51,6 +51,7 @@ namespace nadena.dev.modular_avatar.core.editor
                 else
                 {
                     Close();
+                    return;
                 }
                 _tree.OfferBinding = (binding) => OfferBinding?.Invoke(binding);
                 _tree.OfferSingleClick = binding => OfferSingleClick?.Invoke(binding);

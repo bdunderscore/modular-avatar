@@ -26,6 +26,7 @@
 
 using System;
 using nadena.dev.modular_avatar.ui;
+using nadena.dev.ndmf.platform;
 using UnityEditor;
 using UnityEngine;
 
@@ -57,7 +58,7 @@ namespace nadena.dev.modular_avatar.core.editor
         [MenuItem("Tools/Modular Avatar/Manual bake avatar", false)]
         private static void ApplyToCurrentAvatar()
         {
-            ndmf.AvatarProcessor.ProcessAvatarUI(Selection.activeGameObject);
+            ndmf.AvatarProcessor.ManualProcessAvatar(Selection.activeGameObject, AmbientPlatform.DefaultPlatform);
         }
 
         public static void ProcessAvatar(GameObject avatarGameObject)
