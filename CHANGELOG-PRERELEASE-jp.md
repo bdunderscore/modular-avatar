@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- [#2270] `MA Blendshape Sync` のプレビューが、`MA Shape Changer`などの非破壊的なプレビューに応じて反応しない問題を修正。
 
 ### Changed
 

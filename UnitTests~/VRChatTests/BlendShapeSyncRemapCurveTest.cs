@@ -1,14 +1,17 @@
 #nullable enable
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using nadena.dev.modular_avatar.core;
 using nadena.dev.modular_avatar.core.editor;
+using nadena.dev.ndmf.preview;
 using NUnit.Framework;
 using nadena.dev.modular_avatar.test.SharedInterfaces;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace nadena.dev.modular_avatar.test.Tests
 {
@@ -16,6 +19,71 @@ namespace nadena.dev.modular_avatar.test.Tests
     
     public class BlendShapeSyncRemapCurveTest: TestBase
     {
+        [UnityTest]
+        public IEnumerator PreviewRemapsCurrentSourceProxyWeightWithoutChangingOriginal()
+        {
+            var avatar = CreateRoot("avatar");
+            var mesh = CreateShapeFilterTestMesh();
+            var source = CreateChild(avatar, "source").AddComponent<SkinnedMeshRenderer>();
+            var target = CreateChild(avatar, "target").AddComponent<SkinnedMeshRenderer>();
+            source.sharedMesh = target.sharedMesh = mesh;
+
+            var sourceIndex = mesh.GetBlendShapeIndex("Positive");
+            var targetIndex = mesh.GetBlendShapeIndex("Negative");
+            source.SetBlendShapeWeight(sourceIndex, 10f);
+
+            var sync = target.gameObject.AddComponent<ModularAvatarBlendshapeSync>();
+            sync.Bindings.Add(new BlendshapeBinding
+            {
+                ReferenceMesh = new AvatarObjectReference(source.gameObject),
+                Blendshape = "Positive",
+                LocalBlendshape = "Negative",
+                RemapCurveIsValid = true,
+                RemapCurve = AnimationCurve.Linear(0f, 0f, 100f, 50f),
+            });
+
+            var sourceProxy = TrackObject(new GameObject("source proxy")).AddComponent<SkinnedMeshRenderer>();
+            var targetProxy = TrackObject(new GameObject("target proxy")).AddComponent<SkinnedMeshRenderer>();
+            sourceProxy.sharedMesh = targetProxy.sharedMesh = mesh;
+
+            Undo.IncrementCurrentGroup();
+            var undoGroup = Undo.GetCurrentGroup();
+            var context = new ComputeContext(nameof(PreviewRemapsCurrentSourceProxyWeightWithoutChangingOriginal));
+            try
+            {
+                // Publish an undoable hierarchy change to NDMF's scene watcher.
+                Undo.RegisterCreatedObjectUndo(avatar, "Create blendshape preview test avatar");
+                yield return null;
+                ComputeContext.FlushInvalidates();
+                target.SetBlendShapeWeight(targetIndex, 15f);
+                Assert.That(context.GetAvatarRoots(), Does.Contain(avatar),
+                    "NDMF must discover the test avatar in the loaded scene.");
+                Assert.That(sync.Bindings[0].ReferenceMesh.Get(sync), Is.SameAs(source.gameObject));
+
+                var filter = new BlendshapeSyncPreview();
+                var group = filter.GetTargetGroups(context).SingleOrDefault(g => g.Renderers.Contains(target));
+                Assert.That(group, Is.Not.Null, "The preview must discover the configured sync binding.");
+                using var node = filter.Instantiate(group,
+                    new (Renderer, Renderer)[] { (source, sourceProxy), (target, targetProxy) }, context)
+                    .GetAwaiter().GetResult();
+
+                sourceProxy.SetBlendShapeWeight(sourceIndex, 40f);
+                node.OnFrame(target, targetProxy);
+                Assert.That(targetProxy.GetBlendShapeWeight(targetIndex), Is.EqualTo(20f).Within(0.001f));
+
+                sourceProxy.SetBlendShapeWeight(sourceIndex, 80f);
+                node.OnFrame(target, targetProxy);
+                Assert.That(targetProxy.GetBlendShapeWeight(targetIndex), Is.EqualTo(40f).Within(0.001f));
+                Assert.That(target.GetBlendShapeWeight(targetIndex), Is.EqualTo(15f));
+            }
+            finally
+            {
+                context.Invalidate();
+                Undo.RevertAllDownToGroup(undoGroup);
+                ComputeContext.FlushInvalidates();
+            }
+        }
+
         #region RemapCurve Utility class
     
         public static IEnumerable<TestCaseData> IdentityCurve_Cases()
