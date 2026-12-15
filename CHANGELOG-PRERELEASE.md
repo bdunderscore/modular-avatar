@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- [#2270] Fixed `MA Blendshape Sync` not updating its preview in response to other nondestructive previews (eg `MA Shape Changer`)
 
 ### Changed
 

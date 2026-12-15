@@ -46,14 +46,14 @@ namespace nadena.dev.modular_avatar.test.Tests
             {
                 new ModularAvatarBlendshapeSync.EditorBlendshapeBinding
                 {
-                    TargetMesh = null,
+                    SourceMesh = null,
                     LocalBlendshapeIndex = 0,
                     BindingIndex = 0,
                 },
                 new ModularAvatarBlendshapeSync.EditorBlendshapeBinding
                 {
-                    TargetMesh = sourceSmr,
-                    RemoteBlendshapeIndex = 0,
+                    SourceMesh = sourceSmr,
+                    SourceBlendshapeIndex = 0,
                     LocalBlendshapeIndex = 1,
                     BindingIndex = 0,
                 },

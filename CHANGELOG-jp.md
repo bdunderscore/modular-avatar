@@ -17,6 +17,7 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 - [#2263] Unity 6000 で不要なエラーログが出力される原因の一つを修正しました。
 - [#2266] `Mesh Cutter` の一部の処理が Burst でコンパイルされず、警告が出力される問題を修正しました。
 - [#2267] `MA Visible Head Accessory` が一つの `VRCHeadChop` に過剰な数の Transform を登録する問題を修正しました。
+- [#2270] `MA Blendshape Sync` のプレビューが、`MA Shape Changer`などの非破壊的なプレビューに応じて反応しない問題を修正。
 
 ### Changed
 - [#2261] VRCSDK 3.11.0-beta.1 以降では、`MA Menu Item` が自動作成する Int パラメーターに必要最小限のビット数を使うようになりました。

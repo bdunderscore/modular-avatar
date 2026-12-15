@@ -10,7 +10,7 @@ using UnityEditor;
 namespace nadena.dev.modular_avatar.core
 {
     [Serializable]
-    public struct BlendshapeBinding
+    public struct BlendshapeBinding : IEquatable<BlendshapeBinding>
     {
         public AvatarObjectReference ReferenceMesh;
         public string Blendshape;
@@ -22,7 +22,7 @@ namespace nadena.dev.modular_avatar.core
 
         public bool Equals(BlendshapeBinding other)
         {
-            return Equals(ReferenceMesh, other.ReferenceMesh) && Blendshape == other.Blendshape;
+            return Equals(ReferenceMesh, other.ReferenceMesh) && Blendshape == other.Blendshape && LocalBlendshape == other.LocalBlendshape && RemapCurveIsValid == other.RemapCurveIsValid && Equals(RemapCurve, other.RemapCurve);
         }
 
         public override bool Equals(object obj)
@@ -32,11 +32,7 @@ namespace nadena.dev.modular_avatar.core
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                return ((ReferenceMesh != null ? ReferenceMesh.GetHashCode() : 0) * 397) ^
-                       (Blendshape != null ? Blendshape.GetHashCode() : 0);
-            }
+            return HashCode.Combine(ReferenceMesh, Blendshape, LocalBlendshape, RemapCurveIsValid, RemapCurve);
         }
     }
 
@@ -88,13 +84,43 @@ namespace nadena.dev.modular_avatar.core
     {
         public List<BlendshapeBinding> Bindings = new List<BlendshapeBinding>();
 
-        internal struct EditorBlendshapeBinding
+        internal struct EditorBlendshapeBinding : IEquatable<EditorBlendshapeBinding>
         {
-            public SkinnedMeshRenderer TargetMesh;
-            public int RemoteBlendshapeIndex;
+            public SkinnedMeshRenderer SourceMesh;
+            public int SourceBlendshapeIndex;
             public int LocalBlendshapeIndex;
             public RemapCurve RemapCurve;
             public int BindingIndex;
+
+            public void Apply(SkinnedMeshRenderer localRenderer)
+            {
+                if (SourceMesh == null || SourceMesh.sharedMesh == null) return;
+                var weight = SourceMesh.GetBlendShapeWeight(SourceBlendshapeIndex);
+                if (RemapCurve != null)
+                {
+                    weight = RemapCurve.GetPointOnCurve(weight).MappedValue;
+                }
+                var currentWeight = localRenderer.GetBlendShapeWeight(LocalBlendshapeIndex);
+                if (!Mathf.Approximately(currentWeight, weight))
+                {
+                    localRenderer.SetBlendShapeWeight(LocalBlendshapeIndex, weight);
+                }
+            }
+
+            public bool Equals(EditorBlendshapeBinding other)
+            {
+                return Equals(SourceMesh, other.SourceMesh) && SourceBlendshapeIndex == other.SourceBlendshapeIndex && LocalBlendshapeIndex == other.LocalBlendshapeIndex && Equals(RemapCurve, other.RemapCurve) && BindingIndex == other.BindingIndex;
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is EditorBlendshapeBinding other && Equals(other);
+            }
+
+            public override int GetHashCode()
+            {
+                return HashCode.Combine(SourceMesh, SourceBlendshapeIndex, LocalBlendshapeIndex, RemapCurve, BindingIndex);
+            }
         }
 
         internal List<EditorBlendshapeBinding> _editorBindings;
@@ -167,20 +193,14 @@ namespace nadena.dev.modular_avatar.core
             // no-op
         }
 
-        internal void Rebind()
+        internal List<EditorBlendshapeBinding> CaptureBindings(SkinnedMeshRenderer localRenderer, Action<SkinnedMeshRenderer> onMeshReference)
         {
-            #if UNITY_EDITOR
-            if (this == null) return;
-            if (PrefabUtility.IsPartOfPrefabAsset(this)) return;
-
-            _editorBindings = new List<EditorBlendshapeBinding>();
-
-            var localRenderer = GetComponent<SkinnedMeshRenderer>();
-            if (localRenderer == null) return;
+            var editorBindings = new List<EditorBlendshapeBinding>();
 
             var localMesh = localRenderer.sharedMesh;
             if (localMesh == null)
-                return;
+                return editorBindings;
+            onMeshReference(localRenderer);
 
             foreach (var binding in Bindings)
             {
@@ -194,6 +214,7 @@ namespace nadena.dev.modular_avatar.core
                 var mesh = smr.sharedMesh;
                 if (mesh == null)
                     continue;
+                onMeshReference(smr);
 
                 var localShape = string.IsNullOrWhiteSpace(binding.LocalBlendshape)
                     ? binding.Blendshape
@@ -203,15 +224,29 @@ namespace nadena.dev.modular_avatar.core
                 if (localIndex == -1 || refIndex == -1)
                     continue;
 
-                _editorBindings.Add(new EditorBlendshapeBinding()
+                editorBindings.Add(new EditorBlendshapeBinding()
                 {
-                    TargetMesh = smr,
-                    RemoteBlendshapeIndex = refIndex,
+                    SourceMesh = smr,
+                    SourceBlendshapeIndex = refIndex,
                     LocalBlendshapeIndex = localIndex,
                     RemapCurve = new RemapCurve(binding.RemapCurve),
                     BindingIndex = Bindings.IndexOf(binding)
                 });
             }
+
+            return editorBindings;
+        }
+        
+        internal void Rebind()
+        {
+            #if UNITY_EDITOR
+            if (this == null) return;
+            if (PrefabUtility.IsPartOfPrefabAsset(this)) return;
+
+            var localRenderer = GetComponent<SkinnedMeshRenderer>();
+            if (localRenderer == null) return;
+            
+            _editorBindings = CaptureBindings(localRenderer, _ => { });
 
             EditorUpdate();
             #endif
@@ -226,17 +261,7 @@ namespace nadena.dev.modular_avatar.core
             if (localRenderer == null || localRenderer.sharedMesh == null) return;
             foreach (var binding in _editorBindings)
             {
-                if (binding.TargetMesh == null || binding.TargetMesh.sharedMesh == null) continue;
-                var weight = binding.TargetMesh.GetBlendShapeWeight(binding.RemoteBlendshapeIndex);
-                if (binding.RemapCurve != null)
-                {
-                    weight = binding.RemapCurve.GetPointOnCurve(weight).MappedValue;
-                }
-                var currentWeight = localRenderer.GetBlendShapeWeight(binding.LocalBlendshapeIndex);
-                if (!Mathf.Approximately(currentWeight, weight))
-                {
-                    localRenderer.SetBlendShapeWeight(binding.LocalBlendshapeIndex, weight);
-                }
+                binding.Apply(localRenderer);
             }
         }
 
@@ -330,6 +355,35 @@ namespace nadena.dev.modular_avatar.core
                 public double RightDerivative => _binarySearch >= 0
                     ? _remapCurve.DerivativeOfRange(_remapCurve.ClampRangeIndex(_binarySearch))
                     : _remapCurve.DerivativeOfRange(_remapCurve.ClampRangeIndex(~_binarySearch - 1));
+            }
+
+            protected bool Equals(RemapCurve other)
+            {
+                return _originalValues.SequenceEqual(other._originalValues) && _mappedValues.SequenceEqual(other._mappedValues);
+            }
+
+            public override bool Equals(object? obj)
+            {
+                if (obj is null) return false;
+                if (ReferenceEquals(this, obj)) return true;
+                if (obj.GetType() != GetType()) return false;
+                return Equals((RemapCurve)obj);
+            }
+
+            public override int GetHashCode()
+            {
+                HashCode hc = new HashCode();
+                foreach (var ov in _originalValues)
+                {
+                    hc.Add(ov);
+                }
+
+                foreach (var mv in _mappedValues)
+                {
+                    hc.Add(mv);
+                }
+
+                return hc.ToHashCode();
             }
         }
 #nullable restore

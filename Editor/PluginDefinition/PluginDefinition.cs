@@ -133,7 +133,7 @@ namespace nadena.dev.modular_avatar.core.editor.plugin
 #endif
 
 #if MA_VRCSDK3_AVATARS
-                    seq.Run(BlendshapeSyncAnimationPluginPass.Instance);
+                    seq.Run(BlendshapeSyncAnimationPluginPass.Instance).PreviewingWith(new BlendshapeSyncPreview());
                     seq.Run(ConstraintConverterPass.Instance);
 #endif
 
