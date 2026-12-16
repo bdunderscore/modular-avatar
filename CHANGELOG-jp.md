@@ -9,6 +9,20 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ## [Unreleased]
 
 ### Added
+
+### Fixed
+
+### Changed
+
+### Removed
+
+### Security
+
+### Deprecated
+
+## [1.20.0] - [2026-12-16]
+
+### Added
 - [#2252] VRChat のネイティブフェイストラッキングシステムを設定できる `MA Native Facial Tracking` を追加しました
 
 ### Fixed
@@ -26,10 +40,6 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 - [#2260] VRCSDK 3.11.0以降を使用している場合、 `Sync Parameter Sequence` を廃止しました。このSDKバージョンだと、
   VRChat がパラメーターを名前基準で同期するため、このコンポーネントは不要になりました。
   
-### Security
-
-### Deprecated
-
 ## [1.19.5] - [2026-12-10]
 
 ### Changed

@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+### Fixed
+
+### Changed
+
+### Removed
+
+### Security
+
+### Deprecated
+
+## [1.20.0] - [2026-12-16]
+
+### Added
 - [#2252] Added `MA Native Facial Tracking`, which allows for configuring the VRChat native facial tracking system
 
 ### Fixed
@@ -28,10 +42,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - [#2260] Removed `Sync Parameter Sequence` component functionality when VRCSDK 3.11.0 or newer is present; with these
 SDK versions, VRChat handles parameter syncing by name, so this is no longer necessary.
-
-### Security
-
-### Deprecated
 
 ## [1.19.5] - [2026-12-10]
 
