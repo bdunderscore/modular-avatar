@@ -23,6 +23,7 @@ namespace nadena.dev.modular_avatar.test.Tests
         public IEnumerator PreviewRemapsCurrentSourceProxyWeightWithoutChangingOriginal()
         {
             var avatar = CreateRoot("avatar");
+            var avatarWithoutSync = CreateRoot("avatar without blendshape sync");
             var mesh = CreateShapeFilterTestMesh();
             var source = CreateChild(avatar, "source").AddComponent<SkinnedMeshRenderer>();
             var target = CreateChild(avatar, "target").AddComponent<SkinnedMeshRenderer>();
@@ -53,15 +54,19 @@ namespace nadena.dev.modular_avatar.test.Tests
             {
                 // Publish an undoable hierarchy change to NDMF's scene watcher.
                 Undo.RegisterCreatedObjectUndo(avatar, "Create blendshape preview test avatar");
+                Undo.RegisterCreatedObjectUndo(avatarWithoutSync, "Create test avatar without blendshape sync");
                 yield return null;
                 ComputeContext.FlushInvalidates();
                 target.SetBlendShapeWeight(targetIndex, 15f);
                 Assert.That(context.GetAvatarRoots(), Does.Contain(avatar),
                     "NDMF must discover the test avatar in the loaded scene.");
+                Assert.That(context.GetAvatarRoots(), Does.Contain(avatarWithoutSync));
                 Assert.That(sync.Bindings[0].ReferenceMesh.Get(sync), Is.SameAs(source.gameObject));
 
                 var filter = new BlendshapeSyncPreview();
-                var group = filter.GetTargetGroups(context).SingleOrDefault(g => g.Renderers.Contains(target));
+                var groups = filter.GetTargetGroups(context);
+                Assert.That(groups.Any(g => g.IsEmpty), Is.False, "An avatar without sync bindings has no preview target.");
+                var group = groups.SingleOrDefault(g => g.Renderers.Contains(target));
                 Assert.That(group, Is.Not.Null, "The preview must discover the configured sync binding.");
                 using var node = filter.Instantiate(group,
                     new (Renderer, Renderer)[] { (source, sourceProxy), (target, targetProxy) }, context)

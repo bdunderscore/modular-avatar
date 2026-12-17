@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- [#2273] Fixed Scene view previews failing when an avatar has no usable `MA Blendshape Sync` bindings or no skinned meshes for `MA Scale Adjuster`.
 
 ### Changed
 
