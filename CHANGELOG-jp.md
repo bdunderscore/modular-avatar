@@ -11,7 +11,6 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ### Added
 
 ### Fixed
-- [#2273] `MA Blendshape Sync` に有効な設定がない、または `MA Scale Adjuster` の対象となるスキンメッシュがないアバターがあると、シーンビューのプレビューが失敗する問題を修正しました。
 
 ### Changed
 
@@ -20,6 +19,11 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ### Security
 
 ### Deprecated
+
+## [1.20.1] - [2026-12-17]
+
+### Fixed
+- [#2273] `MA Blendshape Sync` に有効な設定がない、または `MA Scale Adjuster` の対象となるスキンメッシュがないアバターがあると、シーンビューのプレビューが失敗する問題を修正しました。
 
 ## [1.20.0] - [2026-12-16]
 

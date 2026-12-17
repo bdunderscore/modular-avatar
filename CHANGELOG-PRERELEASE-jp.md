@@ -10,7 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
-- [#2273] `MA Blendshape Sync` に有効な設定がない、または `MA Scale Adjuster` の対象となるスキンメッシュがないアバターがあると、シーンビューのプレビューが失敗する問題を修正しました。
 
 ### Changed
 
@@ -19,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 ### Deprecated
+
+## [1.20.1] - [2026-12-17]
+
+### Fixed
+- [#2273] `MA Blendshape Sync` に有効な設定がない、または `MA Scale Adjuster` の対象となるスキンメッシュがないアバターがあると、シーンビューのプレビューが失敗する問題を修正しました。
 
 ## [1.20.0] - [2026-12-16]
 
