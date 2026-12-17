@@ -57,49 +57,52 @@ namespace nadena.dev.modular_avatar.core.editor
             // Group at the avatar level, and resolve bindings eagerly so we know what other renderers we
             // need to be watching.
             
-            return context.GetAvatarRoots()
-                .Select(avatar =>
+            var targetGroups = ImmutableList.CreateBuilder<RenderGroup>();
+            foreach (var avatar in context.GetAvatarRoots())
+            {
+                HashSet<SkinnedMeshRenderer> interestingRenderers = new();
+                Dictionary<SkinnedMeshRenderer, List<RenderGroupBinding>> groups = new();
+
+                foreach (var sync in avatar.GetComponentsInChildren<ModularAvatarBlendshapeSync>(false))
                 {
-                    HashSet<SkinnedMeshRenderer> interestingRenderers = new();
-                    Dictionary<SkinnedMeshRenderer, List<RenderGroupBinding>> groups = new();
+                    var syncHostRenderer = sync.GetComponent<SkinnedMeshRenderer>();
+                    if (syncHostRenderer == null) continue;
 
-                    foreach (var sync in avatar.GetComponentsInChildren<ModularAvatarBlendshapeSync>(false))
+                    List<RenderGroupBinding> bindings = new();
+                    foreach (var binding in context.Observe(sync, sync => sync.Bindings.ToArray(), (a, b) => a.SequenceEqual(b)))
                     {
-                        var syncHostRenderer = sync.GetComponent<SkinnedMeshRenderer>();
-                        if (syncHostRenderer == null) continue;
-                        
-                        List<RenderGroupBinding> bindings = new();
-                        foreach (var binding in context.Observe(sync, sync => sync.Bindings.ToArray(), (a, b) => a.SequenceEqual(b)))
+                        var sourceRenderer = binding.ReferenceMesh?.Get(sync);
+                        if (sourceRenderer == null) continue; // TODO - ComputeContext handling for nonexistent path lookup
+
+                        context.ObservePath(sourceRenderer.transform);
+                        var sourceSmr = context.GetComponent<SkinnedMeshRenderer>(sourceRenderer);
+                        if (sourceSmr == null) continue;
+
+                        bindings.Add(new RenderGroupBinding()
                         {
-                            var sourceRenderer = binding.ReferenceMesh?.Get(sync);
-                            if (sourceRenderer == null) continue; // TODO - ComputeContext handling for nonexistent path lookup
+                            originalSourceRenderer = sourceSmr,
+                            sourceBlendshape = binding.Blendshape,
+                            targetBlendshape = string.IsNullOrEmpty(binding.LocalBlendshape) ? binding.Blendshape : binding.LocalBlendshape,
+                            remapCurve = new(binding.RemapCurve)
+                        });
 
-                            context.ObservePath(sourceRenderer.transform);
-                            var sourceSmr = context.GetComponent<SkinnedMeshRenderer>(sourceRenderer);
-                            if (sourceSmr == null) continue;
-                            
-                            bindings.Add(new RenderGroupBinding()
-                            {
-                                originalSourceRenderer = sourceSmr,
-                                sourceBlendshape = binding.Blendshape,
-                                targetBlendshape = string.IsNullOrEmpty(binding.LocalBlendshape) ? binding.Blendshape : binding.LocalBlendshape,
-                                remapCurve = new(binding.RemapCurve)
-                            });
-
-                            interestingRenderers.Add(sourceSmr);
-                            interestingRenderers.Add(syncHostRenderer);
-                        }
-
-                        groups[syncHostRenderer] = bindings;
+                        interestingRenderers.Add(sourceSmr);
+                        interestingRenderers.Add(syncHostRenderer);
                     }
 
-                    return RenderGroup.For(interestingRenderers).WithData(groups, (a, b) =>
-                    {
-                        if (a.Count != b.Count) return false;
-                        return a.All(kvp => b.TryGetValue(kvp.Key, out var bVal) && kvp.Value.SequenceEqual(bVal));
-                    });
-                })
-                .ToImmutableList();
+                    groups[syncHostRenderer] = bindings;
+                }
+
+                if (interestingRenderers.Count == 0) continue;
+
+                targetGroups.Add(RenderGroup.For(interestingRenderers).WithData(groups, (a, b) =>
+                {
+                    if (a.Count != b.Count) return false;
+                    return a.All(kvp => b.TryGetValue(kvp.Key, out var bVal) && kvp.Value.SequenceEqual(bVal));
+                }));
+            }
+
+            return targetGroups.ToImmutable();
         }
         
         public Task<IRenderFilterNode> Instantiate(RenderGroup group, IEnumerable<(Renderer, Renderer)> proxyPairs, ComputeContext context)

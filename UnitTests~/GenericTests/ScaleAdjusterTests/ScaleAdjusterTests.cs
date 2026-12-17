@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using nadena.dev.modular_avatar.test.Tests;
@@ -5,7 +6,9 @@ using nadena.dev.modular_avatar.core;
 using nadena.dev.ndmf;
 using nadena.dev.ndmf.preview;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 using ScaleAdjusterPreview = nadena.dev.modular_avatar.core.editor.ScaleAdjusterPreview;
 using ScaleAdjusterPreviewNode = nadena.dev.modular_avatar.core.editor.ScaleAdjusterPreviewNode;
 
@@ -38,8 +41,8 @@ namespace nadena.dev.modular_avatar.test.ScaleAdjusterTests
             Assert.That(Vector3.Distance(headDesc.position, head.localPosition), Is.LessThan(0.001f));
         }
     
-        [Test]
-        public void ScaleAdjusterPreview_TracksInactiveSkinnedMeshRenderers()
+        [UnityTest]
+        public IEnumerator ScaleAdjusterPreview_TracksInactiveSkinnedMeshRenderers()
         {
             var root = CreateRoot("Avatar");
             var bone = CreateChild(root, "Bone");
@@ -53,18 +56,35 @@ namespace nadena.dev.modular_avatar.test.ScaleAdjusterTests
             var meshRenderer = meshRendererObject.AddComponent<MeshRenderer>();
             meshRendererObject.AddComponent<MeshFilter>();
     
+            var emptyRoot = CreateRoot("Avatar Without Skinned Mesh");
+            CreateChild(emptyRoot, "Bone").AddComponent<ModularAvatarScaleAdjuster>();
+            var staticMesh = CreateChild(emptyRoot, "Static Mesh");
+            staticMesh.AddComponent<MeshRenderer>();
+            staticMesh.AddComponent<MeshFilter>();
+
+            Undo.IncrementCurrentGroup();
+            var undoGroup = Undo.GetCurrentGroup();
             var context = new ComputeContext("ScaleAdjusterPreview target test");
             try
             {
-                var group = new ScaleAdjusterPreview().GetTargetGroups(context)
-                    .Single(g => g.GetData<GameObject>() == root);
+                // Publish the new avatars to NDMF's scene watcher before resolving preview targets.
+                Undo.RegisterCreatedObjectUndo(root, "Create Scale Adjuster preview test avatar");
+                Undo.RegisterCreatedObjectUndo(emptyRoot, "Create test avatar without skinned meshes");
+                yield return null;
+                ComputeContext.FlushInvalidates();
+
+                Assert.That(context.GetAvatarRoots(), Does.Contain(emptyRoot));
+                var groups = new ScaleAdjusterPreview().GetTargetGroups(context);
+                var group = groups.Single(g => g.GetData<GameObject>() == root);
     
                 Assert.That(group.Renderers.Contains(renderer), Is.True);
                 Assert.That(group.Renderers.Contains(meshRenderer), Is.False);
+                Assert.That(groups.Any(g => g.GetData<GameObject>() == emptyRoot), Is.False);
             }
             finally
             {
                 context.Invalidate();
+                Undo.RevertAllDownToGroup(undoGroup);
                 ComputeContext.FlushInvalidates();
             }
         }

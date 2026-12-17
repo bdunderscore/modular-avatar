@@ -45,7 +45,7 @@ namespace nadena.dev.modular_avatar.core.editor
 
         public ImmutableList<RenderGroup> GetTargetGroups(ComputeContext ctx)
         {
-            var avatarToRenderer = new Dictionary<GameObject, HashSet<Renderer>>();
+            var groups = ImmutableList.CreateBuilder<RenderGroup>();
 
             foreach (var root in ctx.GetAvatarRoots())
             {
@@ -64,18 +64,13 @@ namespace nadena.dev.modular_avatar.core.editor
                     continue; // nested avatar descriptor
                 }
 
-                var renderers = new HashSet<Renderer>();
-                avatarToRenderer.Add(root, renderers);
+                var renderers = ctx.GetComponentsInChildren<SkinnedMeshRenderer>(root, true);
+                if (renderers.Length == 0) continue;
 
-                foreach (var renderer in ctx.GetComponentsInChildren<SkinnedMeshRenderer>(root, true))
-                {
-                    renderers.Add(renderer);
-                }
+                groups.Add(RenderGroup.For(renderers).WithData(root, EqualityComparer<GameObject>.Default));
             }
 
-            return avatarToRenderer
-                .Select(kvp => RenderGroup.For(kvp.Value).WithData(kvp.Key, EqualityComparer<GameObject>.Default))
-                .ToImmutableList();
+            return groups.ToImmutable();
         }
 
         public Task<IRenderFilterNode> Instantiate(RenderGroup group, IEnumerable<(Renderer, Renderer)> proxyPairs,
