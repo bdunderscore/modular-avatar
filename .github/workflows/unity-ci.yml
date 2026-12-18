@@ -339,7 +339,7 @@ jobs:
             -assemblyNames "${{ steps.test-assemblies.outputs.playmode }}"
             -overrideTextureCompression ForceUncompressed
             
-      - uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+      - uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         if: ${{ needs.changed-files.outputs.run-unity == 'true' && (matrix.testmode != 'EditMode') }}
         with:
           reporter: dotnet-nunit
@@ -347,7 +347,7 @@ jobs:
           fail-on-empty: ${{ matrix.sdk == 'vrcsdk' }}
           path: "test-results~/playmode-results.xml"
 
-      - uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+      - uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         if: ${{ needs.changed-files.outputs.run-unity == 'true' && (matrix.testmode != 'PlayMode') }}
         with:
           reporter: dotnet-nunit
