@@ -258,7 +258,7 @@ jobs:
             ${{ env.LIBRARY_CACHE_PREFIX }}-${{ steps.configure.outputs.unity_version }}-${{ matrix.sdk }}
             ${{ env.LIBRARY_CACHE_PREFIX }}-${{ steps.configure.outputs.unity_version }}
 
-      - uses: buildalon/unity-setup@f8b5cb66673eea106a96e46e41d7eb52b1716366 # v3.0.7
+      - uses: buildalon/unity-setup@97f4caae8042388e32a2d8978d52d02d7eecd87a # v3.0.8
         id: unity-setup
         if: needs.changed-files.outputs.run-unity == 'true'
         with:
