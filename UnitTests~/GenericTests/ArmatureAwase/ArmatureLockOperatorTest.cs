@@ -1,5 +1,6 @@
 using System.Linq;
 using nadena.dev.modular_avatar.core.armature_lock;
+using nadena.dev.ndmf;
 using nadena.dev.ndmf.preview;
 using NUnit.Framework;
 using UnityEngine;
@@ -12,7 +13,7 @@ namespace nadena.dev.modular_avatar.test.ArmatureAwase
         [Test]
         public void UpdatesAcrossSpareAndReleasedSlots()
         {
-            var op = new OnewayArmatureLockOperator();
+            var op = new InspectableOnewayArmatureLockOperator();
             var releasedRoot = new GameObject("Released bones");
             var activeRoot = new GameObject("Active bones");
             try
@@ -27,6 +28,9 @@ namespace nadena.dev.modular_avatar.test.ArmatureAwase
                 using var active = op.RegisterLock(new[] { (activeBase, activeTarget) });
 
                 // Growing from four to five bones leaves one spare slot.
+                int spareSlot = active.Segment.Offset + active.Segment.Length;
+                int[] unusedSlots = Enumerable.Range(released.Segment.Offset, released.Segment.Length)
+                    .Append(spareSlot).ToArray();
                 releasedBase.localPosition = Vector3.forward;
                 activeBase.localPosition = Vector3.right;
                 active.UpdateNow();
@@ -43,6 +47,10 @@ namespace nadena.dev.modular_avatar.test.ArmatureAwase
                 activeBase.localPosition = Vector3.up;
                 active.UpdateNow();
                 Assert.That(activeTarget.localPosition, Is.EqualTo(Vector3.up));
+                AssertDistinctLivePlaceholders(unusedSlots.Select(slot => op.GetBone(slot, baseBone: true)).ToArray(),
+                    "base");
+                AssertDistinctLivePlaceholders(unusedSlots.Select(slot => op.GetBone(slot, baseBone: false)).ToArray(),
+                    "target");
                 LogAssert.NoUnexpectedReceived();
             }
             finally
@@ -51,6 +59,14 @@ namespace nadena.dev.modular_avatar.test.ArmatureAwase
                 if (releasedRoot != null) Object.DestroyImmediate(releasedRoot);
                 Object.DestroyImmediate(activeRoot);
             }
+        }
+
+        private static void AssertDistinctLivePlaceholders(Transform[] placeholders, string side)
+        {
+            Assert.That(placeholders.All(placeholder => placeholder != null), Is.True,
+                $"Each unused {side} slot must have a live placeholder.");
+            Assert.That(placeholders.Select(placeholder => placeholder.GetEntityId()), Is.Unique,
+                $"Each unused {side} slot must have a distinct placeholder.");
         }
 
         [TestCase(true)]
