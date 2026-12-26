@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- [#2272] Fixed a Unity warning about dots in state names when building Reactive Components.
 - [#2285] Poor performance adding/removing merge armature components in some cases
 
 ### Changed

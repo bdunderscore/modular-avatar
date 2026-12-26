@@ -19,7 +19,25 @@ namespace nadena.dev.modular_avatar.test.ShapeChangerTests
         [Test]
         public void SetsCorrectInitialStatesAndAnimations()
         {
-            SetsCorrectInitialStatesAndAnimations("SCDefaultAnimation.prefab");
+            // The effect targeting blendShape.key1 generates a layer with a dot in its name.
+            var invalidStateName = false;
+            void OnLog(string message, string stackTrace, LogType type)
+            {
+                if (type == LogType.Warning && message.Contains("'.' is not allowed in State name"))
+                    invalidStateName = true;
+            }
+
+            Application.logMessageReceived += OnLog;
+            try
+            {
+                SetsCorrectInitialStatesAndAnimations("SCDefaultAnimation.prefab");
+            }
+            finally
+            {
+                Application.logMessageReceived -= OnLog;
+            }
+
+            Assert.That(invalidStateName, Is.False, "Building a Shape Changer must not warn about state names");
         }
     
         [Test]
