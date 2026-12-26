@@ -20,7 +20,7 @@ namespace nadena.dev.modular_avatar.core.armature_lock
 #pragma warning restore CS0067
 
 #if UNITY_EDITOR
-        internal static Func<Transform> GetPlaceholderTransform;
+        internal static Func<Transform> GetPlaceholderRoot;
 
         [InitializeOnLoadMethod]
         private static void Init()

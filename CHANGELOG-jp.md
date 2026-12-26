@@ -11,6 +11,7 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ### Added
 
 ### Fixed
+- [#2285] `MA Merge Armature` コンポーネント追加時に、パフォーマンスが著しく低下する場合がある問題を修正
 
 ### Changed
 

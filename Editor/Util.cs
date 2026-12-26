@@ -38,22 +38,22 @@ namespace nadena.dev.modular_avatar.core.editor
     [InitializeOnLoad]
     internal static class Util
     {
-        private static Transform _armatureLockPlaceholder;
+        private static Transform _armatureLockPlaceholderRoot;
 
         static Util()
         {
             RuntimeUtil.delayCall = (cb) => EditorApplication.delayCall += cb.Invoke;
-            UpdateLoopController.GetPlaceholderTransform = GetArmatureLockPlaceholder;
+            UpdateLoopController.GetPlaceholderRoot = GetArmatureLockPlaceholderRoot;
             EditorApplication.playModeStateChanged += state =>
             {
-                if (state == PlayModeStateChange.EnteredEditMode && _armatureLockPlaceholder != null)
+                if (state == PlayModeStateChange.EnteredEditMode && _armatureLockPlaceholderRoot != null)
                 {
                     MoveArmatureLockPlaceholderToPreviewScene();
                 }
             };
             AssemblyReloadEvents.beforeAssemblyReload += () =>
             {
-                if (_armatureLockPlaceholder != null) Object.DestroyImmediate(_armatureLockPlaceholder.gameObject);
+                if (_armatureLockPlaceholderRoot != null) Object.DestroyImmediate(_armatureLockPlaceholderRoot.gameObject);
             };
 
             EditorApplication.hierarchyChanged += () => { RuntimeUtil.InvokeHierarchyChanged(); };
@@ -62,25 +62,25 @@ namespace nadena.dev.modular_avatar.core.editor
             EditorApplication.update += RuntimeUtil.InvokeOnUpdate;
         }
 
-        private static Transform GetArmatureLockPlaceholder()
+        private static Transform GetArmatureLockPlaceholderRoot()
         {
-            if (_armatureLockPlaceholder == null)
+            if (_armatureLockPlaceholderRoot == null)
             {
-                _armatureLockPlaceholder = new GameObject("Armature Lock Placeholder")
+                _armatureLockPlaceholderRoot = new GameObject("Armature Lock Placeholders")
                 {
                     hideFlags = HideFlags.DontSave | HideFlags.HideInHierarchy
                 }.transform;
-                MoveArmatureLockPlaceholderToPreviewScene();
             }
 
-            return _armatureLockPlaceholder;
+            MoveArmatureLockPlaceholderToPreviewScene();
+            return _armatureLockPlaceholderRoot;
         }
 
         private static void MoveArmatureLockPlaceholderToPreviewScene()
         {
             // NDMF can close its scene before the final ExitingEditMode lock update.
             var scene = NDMFPreviewSceneManager.GetPreviewScene();
-            var placeholder = _armatureLockPlaceholder.gameObject;
+            var placeholder = _armatureLockPlaceholderRoot.gameObject;
             if (scene.IsValid() && placeholder.scene != scene)
             {
                 SceneManager.MoveGameObjectToScene(placeholder, scene);

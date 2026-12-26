@@ -39,7 +39,7 @@ namespace nadena.dev.modular_avatar.core.armature_lock
 
         private bool _transformAccessDirty = true;
 #if UNITY_EDITOR
-        private Transform _placeholder;
+        private Transform _placeholderRoot;
 #endif
         private Transform[] _baseTransforms = Array.Empty<Transform>(), _targetTransforms = Array.Empty<Transform>();
 
@@ -270,6 +270,21 @@ namespace nadena.dev.modular_avatar.core.armature_lock
         }
 
 #if UNITY_EDITOR
+        private Transform GetPlaceholder(int slot)
+        {
+            // TransformAccessArray rebuilds slow down when many entries refer to the same transform.
+            while (_placeholderRoot.childCount <= slot)
+            {
+                var placeholder = new GameObject("Armature Lock Placeholder")
+                {
+                    hideFlags = HideFlags.DontSave | HideFlags.HideInHierarchy
+                };
+                placeholder.transform.SetParent(_placeholderRoot, false);
+            }
+
+            return _placeholderRoot.GetChild(slot);
+        }
+
         private void FillPlaceholderSlots()
         {
             var inUse = _memoryManager.InUseMask.Array;
@@ -278,7 +293,7 @@ namespace nadena.dev.modular_avatar.core.armature_lock
                 if (!inUse[i])
                 {
                     _baseTransforms[i] = _baseParentTransforms[i] =
-                        _targetTransforms[i] = _targetParentTransforms[i] = _placeholder;
+                        _targetTransforms[i] = _targetParentTransforms[i] = GetPlaceholder(i);
                     continue;
                 }
 
@@ -286,12 +301,12 @@ namespace nadena.dev.modular_avatar.core.armature_lock
                 if (_baseTransforms[i] == null || _targetTransforms[i] == null)
                 {
                     _jobs[_boneToJobIndex.Array[i]].IsValid = false;
-                    if (_baseTransforms[i] == null) _baseTransforms[i] = _placeholder;
-                    if (_targetTransforms[i] == null) _targetTransforms[i] = _placeholder;
+                    if (_baseTransforms[i] == null) _baseTransforms[i] = GetPlaceholder(i);
+                    if (_targetTransforms[i] == null) _targetTransforms[i] = GetPlaceholder(i);
                 }
 
-                if (_baseParentTransforms[i] == null) _baseParentTransforms[i] = _placeholder;
-                if (_targetParentTransforms[i] == null) _targetParentTransforms[i] = _placeholder;
+                if (_baseParentTransforms[i] == null) _baseParentTransforms[i] = GetPlaceholder(i);
+                if (_targetParentTransforms[i] == null) _targetParentTransforms[i] = GetPlaceholder(i);
             }
         }
 #endif
@@ -332,9 +347,8 @@ namespace nadena.dev.modular_avatar.core.armature_lock
 
 #if UNITY_EDITOR
             // NDMF can unload the preview scene independently of the registered jobs.
-            if (_placeholder == null)
+            if (_placeholderRoot == null)
             {
-                _placeholder = UpdateLoopController.GetPlaceholderTransform();
                 _transformAccessDirty = true;
             }
 #endif
@@ -343,6 +357,7 @@ namespace nadena.dev.modular_avatar.core.armature_lock
             {
                 Profiler.BeginSample("RecreateTransformAccess");
 #if UNITY_EDITOR
+                _placeholderRoot = UpdateLoopController.GetPlaceholderRoot();
                 FillPlaceholderSlots();
 #endif
 

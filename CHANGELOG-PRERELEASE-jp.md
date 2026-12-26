@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- [#2285] `MA Merge Armature` コンポーネント追加時に、パフォーマンスが著しく低下する場合がある問題を修正
 
 ### Changed
 
