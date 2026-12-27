@@ -10,6 +10,7 @@ using NUnit.Framework;
 using Unity.Collections;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
+using VRC.SDK3.Dynamics.PhysBone.Components;
 using AvatarProcessor = nadena.dev.modular_avatar.core.editor.AvatarProcessor;
 
 namespace nadena.dev.modular_avatar.test.VisibleHeadAccessoryTest
@@ -229,6 +230,52 @@ namespace nadena.dev.modular_avatar.test.VisibleHeadAccessoryTest
             {
                 Assert.That(emittedTargetIds, Is.EquivalentTo(targetIds));
             }
+        }
+
+        [Test]
+        public void TestInsidePhysBoneChain()
+        {
+            var root = CreateCommonPrefab("ShapellAvatarVRC.prefab");
+            var head = root.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head).gameObject;
+
+            var chainRoot = CreateChild(head, "Chain Root");
+            var accessory = CreateChild(chainRoot, "Accessory");
+            var tip = CreateChild(accessory, "Tip");
+            var physBone = chainRoot.AddComponent<VRCPhysBone>();
+            accessory.AddComponent<ModularAvatarVisibleHeadAccessory>();
+
+            // One triangle with a vertex on each bone in the chain
+            var mesh = new Mesh
+            {
+                vertices = new[] { Vector3.zero, Vector3.right, Vector3.up },
+                triangles = new[] { 0, 1, 2 },
+                boneWeights = new[]
+                {
+                    new BoneWeight { boneIndex0 = 0, weight0 = 1 },
+                    new BoneWeight { boneIndex0 = 1, weight0 = 1 },
+                    new BoneWeight { boneIndex0 = 2, weight0 = 1 }
+                },
+                bindposes = new[] { Matrix4x4.identity, Matrix4x4.identity, Matrix4x4.identity }
+            };
+            TrackObject(mesh);
+
+            var smr = CreateChild(root, "Accessory Mesh").AddComponent<SkinnedMeshRenderer>();
+            smr.sharedMesh = mesh;
+            smr.bones = new[] { chainRoot.transform, accessory.transform, tip.transform };
+
+            AvatarProcessor.ProcessAvatar(root);
+
+            var clone = chainRoot.transform.Find("Chain Root (VHA Clone)");
+            Assert.NotNull(clone, "The hidden start of the chain should be replaced with a visible clone");
+
+            var chop = root.GetComponentsInChildren<VRCHeadChop>(true).Single();
+            Assert.That(chop.targetBones.Select(bone => bone.transform),
+                Is.EquivalentTo(new[] { accessory.transform, clone }));
+            Assert.That(smr.bones, Does.Contain(clone));
+
+            // The chain itself must keep moving the same bones as before
+            Assert.That(physBone.ignoreTransforms, Is.EquivalentTo(new[] { clone }));
+            Assert.That(accessory.transform.parent, Is.EqualTo(chainRoot.transform));
         }
 
         private static SimpleError[] CaptureHeadChopLimitWarnings(GameObject root)

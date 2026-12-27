@@ -2,7 +2,6 @@
 #region
 
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using nadena.dev.modular_avatar.editor.ErrorReporting;
 using UnityEngine;
@@ -10,58 +9,25 @@ using VRC.SDK3.Avatars.Components;
 using ErrorSeverity = nadena.dev.ndmf.ErrorSeverity;
 using Object = UnityEngine.Object;
 
-#if MA_VRCSDK3_AVATARS
-using VRC.SDK3.Dynamics.PhysBone.Components;
-#endif
-
 #endregion
 
 namespace nadena.dev.modular_avatar.core.editor
 {
     internal class VisibleHeadAccessoryValidation
     {
-        internal ImmutableHashSet<Transform> ActiveBones { get;  }
         internal Transform HeadBone { get; }
 
         internal enum ReadyStatus
         {
             Ready,
             ParentMarked,
-            NotUnderHead,
-            InPhysBoneChain
+            NotUnderHead
         }
 
         public VisibleHeadAccessoryValidation(GameObject avatarRoot)
         {
             var animator = avatarRoot.GetComponent<Animator>();
             HeadBone = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
-            
-            var activeBones = ImmutableHashSet.CreateBuilder<Transform>();
-#if MA_VRCSDK3_AVATARS
-            foreach (var physBone in avatarRoot.GetComponentsInChildren<VRCPhysBone>(true))
-            {
-                var boneRoot = physBone.rootTransform != null ? physBone.rootTransform : physBone.transform;
-                var ignored = new HashSet<Transform>(physBone.ignoreTransforms);
-
-                foreach (Transform child in boneRoot)
-                {
-                    Traverse(child, ignored);
-                }
-            }
-
-            ActiveBones = activeBones.ToImmutable();
-
-            void Traverse(Transform bone, HashSet<Transform> ignored)
-            {
-                if (ignored.Contains(bone)) return;
-                activeBones.Add(bone);
-
-                foreach (Transform child in bone)
-                {
-                    Traverse(child, ignored);
-                }
-            }
-#endif
         }
 
         internal ReadyStatus Validate(ModularAvatarVisibleHeadAccessory target)
@@ -69,12 +35,9 @@ namespace nadena.dev.modular_avatar.core.editor
             ReadyStatus status = ReadyStatus.NotUnderHead;
             Transform node = target.transform.parent;
 
-            if (ActiveBones.Contains(target.transform)) return ReadyStatus.InPhysBoneChain;
-
             while (node != null)
             {
                 if (node.GetComponent<ModularAvatarVisibleHeadAccessory>()) return ReadyStatus.ParentMarked;
-                if (ActiveBones.Contains(node)) return ReadyStatus.InPhysBoneChain;
 
                 if (node == HeadBone)
                 {
