@@ -13,6 +13,7 @@ Modular Avatarの主な変更点をこのファイルで記録しています。
 ### Fixed
 
 ### Changed
+- [#2288] `MA Visible Head Accessory` を PhysBone チェーンの途中のボーンにも使用できるようになりました
 
 ### Removed
 

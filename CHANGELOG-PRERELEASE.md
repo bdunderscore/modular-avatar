@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 ### Changed
+- [#2288] `MA Visible Head Accessory` can now be used on bones in the middle of a PhysBone chain
 
 ### Removed
 
