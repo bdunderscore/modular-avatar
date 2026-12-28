@@ -11,7 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - [#2272] リアクティブコンポーネントのビルド時に、ステート名に含まれるピリオドに関する警告が表示される問題を修正。
-- [#2285] `MA Merge Armature` コンポーネント追加時に、パフォーマンスが著しく低下する場合がある問題を修正
 
 ### Changed
 
@@ -20,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 ### Deprecated
+
+## [1.20.2] - [2026-12-27]
+
+### Fixed
+- [#2285] `MA Merge Armature` コンポーネント追加時に、パフォーマンスが著しく低下する場合がある問題を修正
 
 ## [1.20.1] - [2026-12-17]
 
