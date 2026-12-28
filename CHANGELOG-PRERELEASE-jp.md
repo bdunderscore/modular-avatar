@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Fixed
+- [#2272] リアクティブコンポーネントのビルド時に、ステート名に含まれるピリオドに関する警告が表示される問題を修正。
 
 ### Changed
 

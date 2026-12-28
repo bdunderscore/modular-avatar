@@ -93,8 +93,13 @@ namespace nadena.dev.modular_avatar.core.editor.rc
             BaseLayerTree = baseBlendTree;
         }
 
-        internal VirtualLayer CreateEffectLayer(EffectGroup group) =>
-            VirtualLayer.Create(_cloneContext, EffectLayerPrefix + group.TargetKey.ToString());
+        internal VirtualLayer CreateEffectLayer(EffectGroup group)
+        {
+            var layer = VirtualLayer.Create(_cloneContext, EffectLayerPrefix + group.TargetKey);
+            // Unity disallows dots in state machine names, but the layer can keep its original name.
+            layer.StateMachine!.Name = layer.Name.Replace('.', '_');
+            return layer;
+        }
 
         internal void AddEffectLayer(LayerPriority priority, VirtualLayer layer)
         {
