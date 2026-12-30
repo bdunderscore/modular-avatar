@@ -10,8 +10,6 @@ When you want to see your own hair, or other accessories attached to your head, 
 
 ## When shouldn't I use it?
 
-This component cannot be used as the child of a PhysBone chain (you can add it in the parent instead).
-
 Using this component on _all_ children of the Head can be distracting, as your bangs continually get in the way.
 
 ## Setting up Visible Head Accessory

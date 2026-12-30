@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2272] リアクティブコンポーネントのビルド時に、ステート名に含まれるピリオドに関する警告が表示される問題を修正。
 
 ### Changed
+- [#2288] `MA Visible Head Accessory` を PhysBone チェーンの途中のボーンにも使用できるようになりました
 
 ### Removed
 

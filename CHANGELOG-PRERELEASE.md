@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2272] Fixed a Unity warning about dots in state names when building Reactive Components.
 
 ### Changed
+- [#2288] `MA Visible Head Accessory` can now be used on bones in the middle of a PhysBone chain
 
 ### Removed
 
