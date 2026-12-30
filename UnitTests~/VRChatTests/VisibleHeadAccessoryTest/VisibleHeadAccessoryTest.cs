@@ -268,14 +268,18 @@ namespace nadena.dev.modular_avatar.test.VisibleHeadAccessoryTest
             var clone = chainRoot.transform.Find("Chain Root (VHA Clone)");
             Assert.NotNull(clone, "The hidden start of the chain should be replaced with a visible clone");
 
+            // Transform implements IEnumerable; compare object IDs, not child collections.
+            var cloneId = clone.GetInstanceID();
             var chop = root.GetComponentsInChildren<VRCHeadChop>(true).Single();
-            Assert.That(chop.targetBones.Select(bone => bone.transform),
-                Is.EquivalentTo(new[] { accessory.transform, clone }));
-            Assert.That(smr.bones, Does.Contain(clone));
+            Assert.That(chop.targetBones.Select(bone => bone.transform.GetInstanceID()),
+                Is.EquivalentTo(new[] { accessory.transform.GetInstanceID(), cloneId }));
+            Assert.That(smr.bones.Select(bone => bone.GetInstanceID()), Does.Contain(cloneId));
 
             // The chain itself must keep moving the same bones as before
-            Assert.That(physBone.ignoreTransforms, Is.EquivalentTo(new[] { clone }));
-            Assert.That(accessory.transform.parent, Is.EqualTo(chainRoot.transform));
+            Assert.That(physBone.ignoreTransforms.Select(ignored => ignored.GetInstanceID()),
+                Is.EquivalentTo(new[] { cloneId }));
+            Assert.That(accessory.transform.parent.GetInstanceID(),
+                Is.EqualTo(chainRoot.transform.GetInstanceID()));
         }
 
         private static SimpleError[] CaptureHeadChopLimitWarnings(GameObject root)
